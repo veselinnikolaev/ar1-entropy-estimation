@@ -1,7 +1,8 @@
 import numpy as np
+import pytest
 from scipy.special import digamma
 
-from src.estimator import KozachenkoLeonenkoEstimator
+from src.estimator import KozachenkoLeonenkoEstimator, kozachenko_leonenko
 from src.theory import theoretical_marginal_entropy
 
 
@@ -30,3 +31,25 @@ def test_iid_gaussian():
             )
             < 0.02
         )
+
+
+def test_duplicate_values_are_floored_instead_of_infinite():
+    y = np.full(50, 3.7)
+    estimate = kozachenko_leonenko(y, k_nn=4)
+    expected = digamma(50) - digamma(4) + np.log(2.0) + np.log(1e-12)
+    assert np.isfinite(estimate)
+    assert np.isclose(estimate, expected)
+
+
+def test_default_k_nn_matches_reported_runs():
+    y = np.random.default_rng(2).normal(size=100)
+    assert kozachenko_leonenko(y) == kozachenko_leonenko(y, k_nn=4)
+    assert KozachenkoLeonenkoEstimator().k_nn == 4
+
+
+def test_non_finite_values_are_rejected():
+    y = np.zeros(10)
+    for bad in (np.nan, np.inf, -np.inf):
+        y[3] = bad
+        with pytest.raises(ValueError, match="finite"):
+            kozachenko_leonenko(y, k_nn=1)

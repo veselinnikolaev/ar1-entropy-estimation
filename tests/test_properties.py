@@ -1,8 +1,9 @@
 import numpy as np
 import pandas as pd
+import pytest
 
 from src.estimator import KozachenkoLeonenkoEstimator
-from src.experiment import run_grid
+from src.experiment import one_cell, run_grid
 
 
 def test_shift_invariance():
@@ -48,6 +49,29 @@ def test_run_grid_shape_and_reproducibility():
 
     df_again = run_grid(KozachenkoLeonenkoEstimator(4), **kwargs)
     pd.testing.assert_frame_equal(df, df_again)
+
+
+def test_fixed_l_requires_k_to_divide_l():
+    with pytest.raises(ValueError, match="k to divide L"):
+        one_cell(
+            "fixed_L",
+            0.0,
+            3,
+            10,
+            1,
+            1.0,
+            KozachenkoLeonenkoEstimator(4),
+            np.random.default_rng(0),
+        )
+
+
+def test_fixed_l_retains_exactly_l_over_k_points():
+    rows, trajectories = one_cell(
+        "fixed_L", 0.0, 5, 10, 2, 1.0, KozachenkoLeonenkoEstimator(1),
+        np.random.default_rng(0),
+    )
+    assert {row["n_ret"] for row in rows} == {2}
+    assert set(trajectories["n_ret"]) == {2}
 
 
 def test_phi_zero_control():

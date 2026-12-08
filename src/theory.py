@@ -1,18 +1,18 @@
-"""Theoretical Marginal Entropy and Autocorrelation Formulas
+"""Theoretical marginal entropy and autocorrelation formulas.
 
-Based on Part C and Part E of research notes.
+See the marginal-entropy and dependence sections of the report.
 """
 
 import numpy as np
 
 
 def theoretical_marginal_entropy(sigma: float) -> float:
-    """Computes theoretical marginal differential entropy h(X) = 0.5 * ln(2 * pi * e * sigma^2) [Notes Part C, Eq 13]."""
+    """Marginal entropy h(X) = 0.5 ln(2 pi e sigma^2) (Section 2.4)."""
     return 0.5 * np.log(2.0 * np.pi * np.e * (sigma**2))
 
 
 def integrated_autocorrelation_time(phi1: float, k: int = 1) -> float:
-    """Computes tau_int for thinned series with step k [Notes Part E, Eq 27]."""
+    """Integrated autocorrelation time tau_int for thinning step k (Section 2.4)."""
     phi_k = phi1**k
     return (1.0 + phi_k) / (1.0 - phi_k)
 

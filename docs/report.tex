@@ -1,0 +1,660 @@
+\documentclass[sigconf, authorversion=true, nonacm=true]{acmart}
+
+%% ---------------------------------------------------------------------------
+%% Packages
+%% ---------------------------------------------------------------------------
+\usepackage{amsmath}
+\usepackage{amsfonts}
+\usepackage{booktabs}
+\usepackage{tabularx}
+\usepackage{listings}
+\usepackage{xcolor}
+
+%% Match the reference report: title-case section headings rather than the
+%% uppercase default of this acmart version.
+\makeatletter
+\def\@secfont{\bfseries\Large\section@raggedright}
+\makeatother
+
+\graphicspath{{../figures/}}
+
+%% ---------------------------------------------------------------------------
+%% Notation and shorthand
+%% ---------------------------------------------------------------------------
+\newcommand{\fixedn}{\texttt{fixed\_n}}
+\newcommand{\fixedL}{\texttt{fixed\_L}}
+\newcommand{\knn}{k_{\mathrm{nn}}}
+\newcommand{\Nret}{N_{\mathrm{ret}}}
+\newcommand{\Neff}{N_{\mathrm{eff}}}
+\newcommand{\Tint}{\tau_{\mathrm{int}}}
+\newcommand{\rescsv}{\texttt{results/\allowbreak full\_kl\_\allowbreak k4\_seed0.csv}}
+
+%% ---------------------------------------------------------------------------
+%% Code listings
+%% ---------------------------------------------------------------------------
+\lstset{
+  basicstyle=\ttfamily\footnotesize,
+  breaklines=true,
+  breakatwhitespace=false,
+  columns=fullflexible,
+  keepspaces=true,
+  showstringspaces=false,
+  frame=single,
+  rulecolor=\color{black!30},
+  framesep=3pt,
+  xleftmargin=2pt,
+  aboveskip=6pt,
+  belowskip=6pt,
+  keywordstyle=\color{blue!65!black},
+  commentstyle=\color{black!45},
+  stringstyle=\color{orange!70!black},
+  numbers=none
+}
+
+\setlength{\emergencystretch}{3em}
+
+\hypersetup{
+  pdfsubject={Draft research report for supervisor review}
+}
+
+%% ---------------------------------------------------------------------------
+%% Title and author block
+%% ---------------------------------------------------------------------------
+\title[Observation Frequency and Entropy Estimation]{Observation Frequency and Entropy Estimation for a Gaussian AR(1) Process}
+
+\author{Veselin Petrov Nikolaev}
+\affiliation{%
+  \institution{University of Luxembourg}
+  \department{Faculty of Science, Technology and Medicine\\[1pt]
+    Programme BSP3\\[1pt]
+    Supervisor: Tatiana Petrova}
+  \city{Luxembourg}
+  \country{Luxembourg}
+}
+\renewcommand{\shortauthors}{V. P. Nikolaev}
+
+\begin{document}
+
+%% ---------------------------------------------------------------------------
+%% Abstract and keywords (must precede \maketitle for acmart)
+%% ---------------------------------------------------------------------------
+\begin{abstract}
+This report studies how the frequency of recorded observations affects nonparametric entropy estimation for a stationary Gaussian AR(1) process. The process is chosen because its marginal distribution is Gaussian with known differential entropy, and because recording every \(k\)-th observation produces another Gaussian AR(1) process with the same marginal distribution. Consequently, the true marginal entropy is constant across all dependence strengths and thinning intervals considered. Any change in estimation error is therefore an estimation effect, not a change in the target quantity.
+
+The implemented estimator is a one-dimensional Kozachenko--Leonenko (KL) nearest-neighbour estimator with \(\knn=4\), applied to 500 trajectories per cell over grids of \(\phi\in\{0,0.5,0.9,0.99\}\) and \(k\in\{1,2,5,10,20,50\}\). Two designs are compared: a fixed retained sample size of 1,000 points and a fixed simulation length of 20,000 time steps. Independent Gaussian samples of matching retained size provide controls, and three full-grid seeded replications are available.
+
+At fixed retained sample size, thinning substantially reduces both bias and dispersion when dependence is strong: for \(\phi=0.99\), the seed-0 RMSE falls from 0.2735 at \(k=1\) to 0.0398 at \(k=50\), at the cost of increasing the simulated series from 1,000 to 50,000 observations. At fixed simulation length, thinning does not improve RMSE in this grid: the loss of retained observations offsets the reduction in dependence, and for \(\phi=0.99\) the RMSE remains between 0.0501 and 0.0633. These are pilot results: the estimator formula is provisional pending supervisor confirmation, so the numerical conclusions are conditional on the current implementation.
+\end{abstract}
+
+\keywords{Gaussian AR(1) process, differential entropy, Kozachenko--Leonenko estimator, nearest-neighbour estimation, thinning, autocorrelation.}
+
+\maketitle
+
+%% ---------------------------------------------------------------------------
+%% Status note
+%% ---------------------------------------------------------------------------
+\noindent\rule{\linewidth}{0.8pt}\par\nobreak\vskip 4pt plus 1pt
+{\small\textbf{Status.} This is a draft research report prepared for supervisor review. It is not a final submission and not a formal publication. The estimator formula currently implemented in the repository is provisional: the exact formula prescribed by the supervisor has not yet been supplied in a form available to this draft. Section~\ref{sec:method} is marked accordingly. This revision adds per-trajectory storage, bootstrap intervals, a plug-in diagnostic and a seed-aggregation table; it does not change the estimator formula or the committed summary CSVs.\par}
+\vskip 4pt plus 1pt\nobreak\noindent\rule{\linewidth}{0.4pt}
+
+%% ---------------------------------------------------------------------------
+%% Body
+%% ---------------------------------------------------------------------------
+\section{Research Question and Motivation}
+
+The frequency at which a continuous-time or finely sampled process is recorded is a basic experimental design choice. Recording every \(k\)-th observation, or \emph{thinning}, reduces temporal dependence in the retained series, but it also discards data. The central question of this project is:
+
+\begin{quote}
+When the true marginal entropy is held constant, does recording less frequently improve or worsen nearest-neighbour entropy estimation, and how does the answer depend on the strength of dependence and on what is held fixed?
+\end{quote}
+
+A controlled Gaussian AR(1) process makes this question answerable. The marginal distribution, and therefore the marginal differential entropy, is known exactly. Thinning preserves the Gaussian marginal distribution while changing the autocorrelation. This separates two effects that are usually confounded in empirical data: the effect of dependence and the effect of sample size.
+
+The target of the experiment is the \textbf{marginal} differential entropy \(h(X)\), not the process entropy rate. A one-dimensional estimator applied to scalar observations cannot estimate the entropy rate without a delay embedding. This distinction is important for interpreting the results: the true value of \(h(X)\) does not change when \(\phi\) or \(k\) changes.
+
+\section{Model, Stationarity and Entropy}\label{sec:model}
+
+The derivations in this section follow the project research notes \cite{notes} and standard Gaussian and AR(1) results.
+
+\subsection{Gaussian AR(1) Model}
+
+The process is
+\begin{equation}\label{eq:ar1}
+X_t=\phi X_{t-1}+\varepsilon_t,
+\qquad
+\varepsilon_t\sim\mathcal N(0,s^2),
+\qquad
+|\phi|<1,
+\end{equation}
+with \(X_0\sim\mathcal N(0,\sigma^2)\) and
+\begin{equation}\label{eq:innov}
+s^2=\sigma^2(1-\phi^2).
+\end{equation}
+
+The intercept is set to zero without loss of generality: a constant shift changes neither the differential entropy nor the autocovariance structure. The implementation in \texttt{src/\allowbreak generator.py} initialises \(X_0\) from \(\mathcal N(0,\sigma^2)\) rather than from a fixed value, so the process starts in its stationary distribution and no burn-in period is required.
+
+\subsection{Preservation of the Gaussian Marginal Distribution}
+
+The marginal distribution remains \(\mathcal N(0,\sigma^2)\) for every \(t\ge 0\). The argument is by induction.
+
+\begin{itemize}
+\item \textbf{Base case.} \(X_0\sim\mathcal N(0,\sigma^2)\) by construction.
+\item \textbf{Inductive step.} Suppose \(X_{t-1}\sim\mathcal N(0,\sigma^2)\). Since \(\varepsilon_t\) is independent of \(X_{t-1}\), the random variable \(X_t=\phi X_{t-1}+\varepsilon_t\) is a linear combination of independent Gaussian variables, hence Gaussian. Its mean is
+\begin{equation}\label{eq:mean}
+\mathbb E[X_t]=\phi\,\mathbb E[X_{t-1}]+\mathbb E[\varepsilon_t]=0,
+\end{equation}
+and its variance is
+\begin{equation}\label{eq:var}
+\begin{aligned}
+\operatorname{Var}(X_t)
+&=\phi^2\operatorname{Var}(X_{t-1})+\operatorname{Var}(\varepsilon_t)\\
+&=\phi^2\sigma^2+\sigma^2(1-\phi^2)=\sigma^2.
+\end{aligned}
+\end{equation}
+\end{itemize}
+
+Therefore \(X_t\sim\mathcal N(0,\sigma^2)\) for all \(t\ge 0\). This is the reason the marginal entropy is known exactly and remains constant as \(\phi\) changes.
+
+\subsection{Thinning Preserves the Gaussian Marginal Distribution}
+
+Let
+\begin{equation}\label{eq:thinned}
+Y_j=X_{jk},\qquad j=0,1,2,\dots
+\end{equation}
+be the series obtained by retaining every \(k\)-th observation. Unrolling the AR(1) recursion over \(k\) steps gives
+\begin{equation}\label{eq:unroll}
+X_{t+k}
+=\phi^k X_t+\sum_{i=0}^{k-1}\phi^i\varepsilon_{t+k-i}.
+\end{equation}
+Setting \(t=(j-1)k\) yields
+\begin{equation}\label{eq:yj}
+\begin{aligned}
+Y_j&=\phi^k Y_{j-1}+W_j,\\
+W_j&=\sum_{i=0}^{k-1}\phi^i\varepsilon_{jk-i}.
+\end{aligned}
+\end{equation}
+
+The innovation \(W_j\) is a linear combination of independent zero-mean Gaussian variables, so it is Gaussian with mean zero. Its variance is
+\begin{equation}\label{eq:varw}
+\begin{aligned}
+\operatorname{Var}(W_j)
+&=s^2\sum_{i=0}^{k-1}\phi^{2i}
+=\sigma^2(1-\phi^2)\frac{1-\phi^{2k}}{1-\phi^2}\\
+&=\sigma^2(1-\phi^{2k}).
+\end{aligned}
+\end{equation}
+
+Moreover, \(W_j\) depends only on innovations after time \((j-1)k\), while \(Y_{j-1}=X_{(j-1)k}\) depends only on the initial state and earlier innovations. The two are therefore independent. Hence \(Y_j\) is a stationary AR(1) process with autoregressive parameter
+\begin{equation}\label{eq:psi}
+\psi=\phi^k
+\end{equation}
+and innovation variance \(\sigma^2(1-\phi^{2k})\). Its marginal distribution is still \(\mathcal N(0,\sigma^2)\). This is the key structural result: \textbf{thinning changes dependence but not the marginal law, and therefore not the marginal entropy.} When \(\phi=0\), the thinned series is i.i.d.\ Gaussian for every \(k\).
+
+\subsection{Marginal Entropy and Dependence}
+
+For \(X\sim\mathcal N(0,\sigma^2)\), the differential entropy is
+\begin{equation}\label{eq:entropy}
+\begin{aligned}
+h(X)
+&=-\int_{\mathbb R} f_X(x)\ln f_X(x)\,dx\\
+&=\frac12\ln\!\left(2\pi e\sigma^2\right).
+\end{aligned}
+\end{equation}
+With \(\sigma=1\), this is
+\begin{equation}\label{eq:entropy1}
+h(X)=\frac12\ln(2\pi e)\approx 1.41894\ \text{nats}.
+\end{equation}
+
+The value is independent of \(\phi\) and \(k\). By contrast, the process entropy rate is
+\begin{equation}\label{eq:rate}
+h'(X)=\frac12\ln\!\left(2\pi e\sigma^2(1-\phi^2)\right),
+\end{equation}
+which does depend on \(\phi\). The one-dimensional estimator used here targets \(h(X)\), not \(h'(X)\).
+
+The dependence structure is summarised by the autocorrelation and integrated autocorrelation time:
+\begin{equation}\label{eq:acf}
+\rho(m)=\phi^{|m|},
+\qquad
+\rho_Y(m)=\phi^{k|m|},
+\end{equation}
+\begin{equation}\label{eq:tau}
+\begin{aligned}
+\Tint(k)&=1+2\sum_{m\ge 1}\phi^{km}
+=\frac{1+\phi^k}{1-\phi^k},\\
+\Neff(k)&=\frac{N}{\Tint(k)}.
+\end{aligned}
+\end{equation}
+This is the standard integrated autocorrelation time of a stationary sequence \cite{wolff2004}: the sum of the autocorrelation over all lags, normalised so that independent observations have \(\Tint=1\).
+
+The quantity \(\Neff\) is a useful heuristic for how much independent information a retained sample of size \(N\) contains. It is not an exact finite-sample variance formula for the KL statistic, but it explains the direction of the experimental results.
+
+\section{Experimental Design}
+
+The full experiment is a crossed grid over dependence strength \(\phi\) and thinning interval \(k\), run under two constraints. Table~\ref{tab:design} summarises the design.
+
+\begin{table}[!t]
+\centering
+\caption{Experimental design. The experiment is a crossed grid over dependence strength \(\phi\) and thinning interval \(k\), run under two constraints.}
+\label{tab:design}
+\small
+\begin{tabularx}{\columnwidth}{@{}lX@{}}
+\toprule
+Design element & Value\\
+\midrule
+Dependence strength & \(\phi\in\{0,0.5,0.9,0.99\}\)\\
+Thinning interval & \(k\in\{1,2,5,10,20,50\}\)\\
+Marginal scale & \(\sigma=1\)\\
+Estimator & one-dimensional KL, \(\knn=4\)\\
+Fixed retained sample size (\fixedn) & \(\Nret=1000\), simulate \(L=\Nret k\)\\
+Fixed simulation length (\fixedL) & \(L=20000\), retain \(\Nret=L/k\)\\
+IID control & independent \(\mathcal N(0,1)\) sample of the same retained size, per trajectory\\
+Trajectories per cell & \(R=500\)\\
+Committed full-grid seeds & 0, 1, 2\\
+Figures in this report & seed 0\\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+In the \fixedn\ design, the estimator always sees 1,000 retained points. The simulated series length grows with \(k\): \(L=1{,}000\) at \(k=1\) and \(L=50{,}000\) at \(k=50\). This design isolates the effect of dependence at a fixed estimation sample size, but it does not hold simulation cost fixed.
+
+In the \fixedL\ design, every cell simulates exactly 20,000 time steps. The retained sample size falls as \(k\) grows: \(\Nret=20{,}000\) at \(k=1\), \(10{,}000\) at \(k=2\), \(4{,}000\) at \(k=5\), \(2{,}000\) at \(k=10\), \(1{,}000\) at \(k=20\), and \(400\) at \(k=50\). This design holds the recording window fixed, but the estimator sees fewer observations as thinning becomes more aggressive.
+
+For every AR(1) trajectory, an independent Gaussian sample of the same length is generated and passed through the same estimator. This IID control is not a second target: it is a finite-sample reference for the same \(h(X)\). Because the control distribution does not depend on \(\phi\), the figure code averages the control over \(\phi\) for display.
+
+Three complete full-grid runs are committed, with seeds 0, 1 and 2. Each run contains \(R=500\) trajectories for every design/\(\phi\)/\(k\) cell. The per-cell random-number streams are spawned from \texttt{SeedSequence\allowbreak(seed)}, so each run is reproducible and the cells are independent. The figures and tables below use seed 0; seeds 1 and 2 are used as independent replication checks.
+
+For seed 0, every trajectory estimate is stored beside the summary CSV in a compressed NPZ file, together with the retained-sample variance and the Gaussian plug-in error defined in Section~\ref{sec:plugin}. The summary CSV format is unchanged; the NPZ is an additional audit and resampling input for \texttt{src/\allowbreak analysis.py}.
+
+A smaller \texttt{quick} output is also present in \texttt{results/}, but it uses \(R=20\), two values of \(\phi\) and two values of \(k\). It is not used for any inferential claim in this report.
+
+\section{Estimation Methodology and Validation}\label{sec:method}
+
+\subsection{Estimator Status}
+
+\noindent\fbox{\parbox{\dimexpr\linewidth-2\fboxsep-2\fboxrule}{%
+\small\textbf{[PENDING SUPERVISOR CONFIRMATION: Replace or confirm the estimator formula and its conventions here.]}}}
+
+The project brief \cite{brief} specifies a nearest-neighbour entropy-estimator formula to be supplied by the supervisor. That formula is not yet available for this draft. The repository currently implements the standard one-dimensional Kozachenko--Leonenko estimator \cite{kozachenko1987}, with the \(k\)-nearest-neighbour form due to Kraskov, St\"ogbauer and Grassberger \cite{kraskov2004}. The formula is included so that the methodology is complete and traceable, but it is \textbf{provisional} and must not be read as the supervisor's prescribed formula.
+
+\subsection{Provisional One-Dimensional KL Estimator}
+
+For scalar observations \(Y_1,\dots,Y_N\), the implemented estimator is
+\begin{equation}\label{eq:kl}
+\boxed{
+\begin{aligned}
+\hat h_{\mathrm{KL}}(Y_1,\dots,Y_N)
+&=\psi(N)-\psi(\knn)\\
+&\quad+\ln 2+\frac{1}{N}\sum_{i=1}^{N}\ln \rho_i
+\end{aligned}}
+\end{equation}
+where:
+\begin{itemize}
+\item \(N\) is the number of retained scalar observations. The implementation requires \(N>\knn\).
+\item \(\knn\) is the number of nearest neighbours. All reported experiments use \(\knn=4\).
+\item \(\rho_i=\left|Y_i-Y_{(i;\knn)}\right|\) is the Euclidean distance from \(Y_i\) to its \(\knn\)-th nearest neighbour in the sample, \textbf{excluding the point itself}. In one dimension the Euclidean distance is simply the absolute difference.
+\item \(\psi(z)=\Gamma'(z)/\Gamma(z)\) is the digamma function.
+\item \(\ln\) is the natural logarithm, so the estimate is in nats.
+\item The constant \(\ln 2\) is the one-dimensional unit-ball volume term in the KL construction.
+\end{itemize}
+
+The implementation in \texttt{src/\allowbreak estimator.py} obtains the distances with
+\begin{lstlisting}[language=Python]
+cKDTree(pts).query(pts, k=k_nn + 1)[0][:, -1]
+\end{lstlisting}
+The query returns the point itself at distance zero plus the \(\knn\) nearest neighbours; taking the last column therefore gives the \(\knn\)-th neighbour distance excluding self. Distances are floored at \(10^{-12}\) before the logarithm to avoid \(\ln 0\) for exact duplicates. The estimator uses only the scalar values, not their time order, and therefore estimates marginal entropy rather than entropy rate.
+
+\subsection{Error Metrics}
+
+For trajectory \(r\), let \(\hat h_r\) be the estimate and \(h\) the known marginal entropy. The error is \(e_r=\hat h_r-h\). The reported summaries are
+\begin{equation}\label{eq:errors}
+\begin{aligned}
+\text{bias}&=\frac{1}{R}\sum_{r=1}^{R}e_r,\qquad
+\text{RMSE}=\sqrt{\frac{1}{R}\sum_{r=1}^{R}e_r^2},\\
+\text{std}&=\sqrt{\frac{1}{R-1}\sum_{r=1}^{R}\left(e_r-\bar e\right)^2}.
+\end{aligned}
+\end{equation}
+The reported \text{std} is the sample standard deviation with denominator \(R-1\) (\texttt{ddof=1}); bootstrap resamples below and the retained-sample variance \(s^2\) of Section~\ref{sec:plugin} use the same convention. A negative bias means the estimator underestimates the true entropy. With these conventions \(\text{RMSE}^2=\text{bias}^2+\tfrac{R-1}{R}\,\text{std}^2\), so \(\text{RMSE}^2=\text{bias}^2+\text{std}^2\) is not an exact identity (the factor is \(0.998\) at \(R=500\)); no conclusion relies on it. Bias carries the analytic 95\% interval
+\begin{equation}\label{eq:ci}
+\pm 1.96\,\frac{\text{std}}{\sqrt{R}}.
+\end{equation}
+RMSE and \text{std} carry percentile-bootstrap 95\% intervals from \(B=2{,}000\) resamples of the 500 trajectory errors with a fixed seed, computed by \texttt{src/\allowbreak analysis.py}. They are shown in Figs.~\ref{fig:fixedn}--\ref{fig:fixedL} and reported for the key cells in Table~\ref{tab:bootstrap}.
+
+\subsection{Validation Performed}
+
+The current test suite passes in full: \texttt{uv run pytest -q} reports \textbf{all tests pass}. The checks most relevant to this report are:
+\begin{itemize}
+\item A hand-computed \(N=5\), \(\knn=1\) example reproduces the formula exactly.
+\item KD-tree distances match a brute-force nearest-neighbour calculation for \(\knn\in\{1,3,4\}\).
+\item On 200,000 i.i.d.\ Gaussian draws, the estimate is within 0.02 nats of the theoretical entropy for \(\sigma\in\{0.5,1,2\}\).
+\item Shift invariance and the scale rule \(\hat h(aY)=\hat h(Y)+\ln a\) hold to numerical tolerance.
+\item The generator reproduces the stationary variance, the lag-1 and lag-5 autocorrelations, and the thinned lag-1 autocorrelation \(\phi^k\).
+\item The \texttt{lfilter} generator equals a plain Python recursion \(X_t=\phi X_{t-1}+\varepsilon_t\) draw-for-draw for \(\phi\in\{0,0.5,-0.9,0.99\}\).
+\item Thinning returns exactly \(N\) points when \(L=Nk\); the \fixedL\ design rejects a step that does not divide \(L\).
+\item Invalid generator arguments (\(n<1\), \(|\phi|\ge 1\), \(\sigma\le 0\)) raise \texttt{ValueError}, as does non-finite estimator input; duplicated values fall back to the \(10^{-12}\) distance floor instead of producing \(-\infty\).
+\item The \(\phi=0\) control shows no detectable difference between the AR(1) and IID estimates beyond four standard errors.
+\item Re-running the grid with the same seed reproduces the same summary table exactly.
+\item A dummy estimator registered under a test name receives only the retained one-dimensional values and its name is recorded in the results file.
+\item The bootstrap interval routine returns the stored point estimates, contains them inside its intervals and is reproducible for a fixed seed.
+\end{itemize}
+
+The two figures are now generated with percentile-bootstrap error bars for RMSE and standard deviation, so they differ from the earlier committed PNGs by design. Regenerating them from \rescsv\ and \texttt{results/\allowbreak full\_kl\_k4\_seed0\_bootstrap.csv} reproduces the current files.
+
+These checks validate the implementation and its IID behaviour. They do not establish that the estimator is unbiased under dependent sampling; that is precisely what the experiments measure.
+
+\section{Results}
+
+All values in this section are in nats. The true value is \(h(X)=1.41894\) for every cell. Negative bias means underestimation. Unless stated otherwise, tables use \rescsv and seed 0; the per-trajectory file \texttt{results/\allowbreak full\_kl\_k4\_seed0\_trajectories.npz} supplies the bootstrap intervals and the plug-in diagnostic. Figures use the same seed.
+
+\subsection{Fixed Retained Sample Size}
+
+Table~\ref{tab:fixedn} reports bias and RMSE for the \fixedn\ design, in separate blocks.
+
+\begin{table}[!t]
+\centering
+\caption{Fixed retained sample size (\fixedn) design, seed 0: bias (upper block) and RMSE (lower block) in nats. \(\Nret=1000\) retained points in every cell, with simulated length \(L=1000k\). Source: \rescsv.}
+\label{tab:fixedn}
+\small
+\setlength{\tabcolsep}{4pt}
+\begin{tabular}{@{}l r cccc@{}}
+\toprule
+ & & \multicolumn{4}{c}{Autoregressive parameter \(\phi\)}\\
+\cmidrule(l){3-6}
+\(k\) & \(L\) & 0 & 0.5 & 0.9 & 0.99\\
+\midrule
+\multicolumn{6}{@{}l}{\itshape Bias}\\
+1 & 1{,}000 & $-0.0016$ & $-0.0044$ & $-0.0208$ & $-0.2090$\\
+2 & 2{,}000 & $-0.0060$ & $-0.0033$ & $-0.0097$ & $-0.1081$\\
+5 & 5{,}000 & $-0.0056$ & $-0.0050$ & $-0.0051$ & $-0.0474$\\
+10 & 10{,}000 & $-0.0047$ & $-0.0051$ & $0.0002$ & $-0.0223$\\
+20 & 20{,}000 & $-0.0036$ & $-0.0014$ & $-0.0040$ & $-0.0095$\\
+50 & 50{,}000 & $-0.0045$ & $-0.0020$ & $-0.0037$ & $-0.0074$\\
+\addlinespace[3pt]
+\multicolumn{6}{@{}l}{\itshape RMSE}\\
+1 & 1{,}000 & $0.0301$ & $0.0360$ & $0.0737$ & $0.2735$\\
+2 & 2{,}000 & $0.0314$ & $0.0330$ & $0.0549$ & $0.1737$\\
+5 & 5{,}000 & $0.0312$ & $0.0304$ & $0.0379$ & $0.1050$\\
+10 & 10{,}000 & $0.0302$ & $0.0319$ & $0.0321$ & $0.0767$\\
+20 & 20{,}000 & $0.0305$ & $0.0313$ & $0.0322$ & $0.0552$\\
+50 & 50{,}000 & $0.0319$ & $0.0306$ & $0.0307$ & $0.0398$\\
+\bottomrule
+\end{tabular}
+\end{table}
+
+The \(\phi=0\) column is the control: the AR(1) process is i.i.d.\ Gaussian, and bias and RMSE are at the same level as the IID controls (RMSE approximately 0.030--0.032 for \(N=1000\)). At \(\phi=0.5\), dependence is weak after thinning: \(k=1\) is slightly worse (RMSE 0.0360), but from \(k=2\) onward the RMSE is already close to the IID level.
+
+The effect of dependence is much clearer at \(\phi=0.9\) and \(\phi=0.99\). For \(\phi=0.9\), the RMSE falls from 0.0737 at \(k=1\) to 0.0549 at \(k=2\), 0.0379 at \(k=5\), and approximately 0.032 at \(k=10\) and beyond, essentially the IID level. For \(\phi=0.99\), the improvement continues across the whole grid: RMSE 0.2735, 0.1737, 0.1050, 0.0767, 0.0552 and 0.0398 for \(k=1,2,5,10,20,50\). The bias falls from \(-0.2090\) to \(-0.0074\), a reduction of about 28-fold, while RMSE falls about sevenfold.
+
+This improvement is not free. In \fixedn, increasing \(k\) from 1 to 50 increases the simulated series length from 1,000 to 50,000. The estimator always sees 1,000 points, but the data-generation cost grows linearly with \(k\).
+
+\subsection{Fixed Simulation Length}
+
+Table~\ref{tab:fixedL} reports the same summaries for the \fixedL\ design. The column labelled \(\Nret\) shows how many observations survive thinning.
+
+\begin{table}[!t]
+\centering
+\caption{Fixed simulation length (\fixedL) design, seed 0: bias (upper block) and RMSE (lower block) in nats. The total simulated length is \(L=20{,}000\) in every cell, so the retained sample size is \(\Nret=L/k\). Source: \rescsv.}
+\label{tab:fixedL}
+\small
+\setlength{\tabcolsep}{4pt}
+\begin{tabular}{@{}l r cccc@{}}
+\toprule
+ & & \multicolumn{4}{c}{Autoregressive parameter \(\phi\)}\\
+\cmidrule(l){3-6}
+\(k\) & \(\Nret\) & 0 & 0.5 & 0.9 & 0.99\\
+\midrule
+\multicolumn{6}{@{}l}{\itshape Bias}\\
+1 & 20{,}000 & $-0.0006$ & $0.0002$ & $-0.0022$ & $-0.0134$\\
+2 & 10{,}000 & $-0.0001$ & $-0.0004$ & $-0.0014$ & $-0.0153$\\
+5 & 4{,}000 & $-0.0004$ & $0.0001$ & $-0.0014$ & $-0.0195$\\
+10 & 2{,}000 & $-0.0005$ & $-0.0025$ & $-0.0001$ & $-0.0141$\\
+20 & 1{,}000 & $-0.0024$ & $-0.0005$ & $-0.0015$ & $-0.0125$\\
+50 & 400 & $-0.0051$ & $-0.0061$ & $-0.0081$ & $-0.0131$\\
+\addlinespace[3pt]
+\multicolumn{6}{@{}l}{\itshape RMSE}\\
+1 & 20{,}000 & $0.0070$ & $0.0083$ & $0.0154$ & $0.0501$\\
+2 & 10{,}000 & $0.0095$ & $0.0097$ & $0.0158$ & $0.0529$\\
+5 & 4{,}000 & $0.0153$ & $0.0142$ & $0.0189$ & $0.0529$\\
+10 & 2{,}000 & $0.0227$ & $0.0223$ & $0.0236$ & $0.0554$\\
+20 & 1{,}000 & $0.0302$ & $0.0310$ & $0.0306$ & $0.0566$\\
+50 & 400 & $0.0492$ & $0.0508$ & $0.0511$ & $0.0633$\\
+\bottomrule
+\end{tabular}
+\end{table}
+
+The \(\phi=0\) column isolates the finite-sample effect. With no dependence, the RMSE rises monotonically from 0.0070 at \(\Nret=20{,}000\) to 0.0492 at \(\Nret=400\). This is the cost of discarding observations.
+
+At \(\phi=0.5\) and \(\phi=0.9\), the AR(1) RMSE is above the matched IID control at small \(k\), but the dominant effect as \(k\) grows is the shrinking retained sample. For \(\phi=0.9\), the AR(1) RMSE is 0.0154 at \(k=1\) versus an IID control of 0.0068, and 0.0511 at \(k=50\) versus an IID control of 0.0485. There is no net RMSE improvement from thinning under fixed length.
+
+The \(\phi=0.99\) column is the most important for the research question. Bias remains negative and does not vanish: it is between \(-0.0195\) and \(-0.0125\) across the grid. RMSE is 0.0501 at \(k=1\), 0.0529 at \(k=2\) and \(k=5\), 0.0554 at \(k=10\), 0.0566 at \(k=20\), and 0.0633 at \(k=50\). Thinning reduces the \emph{dependence excess} (the difference between the AR(1) RMSE and the matched IID RMSE): 0.0501 versus 0.0072 at \(k=1\), but 0.0633 versus 0.0502 at \(k=50\). The IID baseline nevertheless rises so much from the smaller sample that the net RMSE does not improve.
+
+\subsection{Bootstrap Uncertainty}
+
+Table~\ref{tab:bootstrap} reports percentile-bootstrap 95\% intervals for RMSE and for the across-trajectory standard deviation in the key cells. The intervals are conditional on the 500 trajectories in seed 0: they describe sampling variability of the reported summaries, not uncertainty about the simulation design or the estimator formula. For \(\phi=0.99\) under \fixedn, the RMSE interval at \(k=1\) is \([0.2600,0.2870]\) and at \(k=50\) it is \([0.0375,0.0423]\); the two intervals do not overlap, so the improvement is not a resampling artefact. Under \fixedL\ the \(\phi=0.99\) RMSE intervals overlap across most of the grid, consistent with the absence of a net improvement.
+
+\begin{table*}[!t]
+\centering
+\caption{Key cells, seed 0: RMSE and across-trajectory standard deviation of the error (nats) with percentile-bootstrap 95\% intervals (\(B=2{,}000\) resamples, fixed seed). AR(1) trajectories only. Source: \texttt{results/\allowbreak full\_kl\_k4\_seed0\_bootstrap.csv}.}
+\label{tab:bootstrap}
+\footnotesize
+\setlength{\tabcolsep}{4pt}
+\begin{tabular}{@{}l c r cc cc@{}}
+\toprule
+Design & \(\phi\) & \(k\) & RMSE & 95\% interval & std & 95\% interval\\
+\midrule
+\fixedn & 0.90 & 1 & 0.0737 & [0.0696, 0.0780] & 0.0708 & [0.0666, 0.0747]\\
+ & & 2 & 0.0549 & [0.0516, 0.0585] & 0.0541 & [0.0508, 0.0576]\\
+ & & 5 & 0.0379 & [0.0356, 0.0402] & 0.0376 & [0.0353, 0.0399]\\
+ & & 10 & 0.0321 & [0.0300, 0.0342] & 0.0321 & [0.0300, 0.0342]\\
+ & & 20 & 0.0322 & [0.0302, 0.0340] & 0.0320 & [0.0301, 0.0337]\\
+ & & 50 & 0.0307 & [0.0289, 0.0324] & 0.0305 & [0.0288, 0.0322]\\
+\addlinespace[2pt]
+\fixedn & 0.99 & 1 & 0.2735 & [0.2600, 0.2870] & 0.1765 & [0.1649, 0.1876]\\
+ & & 2 & 0.1737 & [0.1634, 0.1841] & 0.1361 & [0.1272, 0.1447]\\
+ & & 5 & 0.1050 & [0.0983, 0.1116] & 0.0938 & [0.0875, 0.1000]\\
+ & & 10 & 0.0767 & [0.0719, 0.0815] & 0.0734 & [0.0689, 0.0778]\\
+ & & 20 & 0.0552 & [0.0520, 0.0583] & 0.0544 & [0.0512, 0.0575]\\
+ & & 50 & 0.0398 & [0.0375, 0.0423] & 0.0391 & [0.0367, 0.0416]\\
+\addlinespace[2pt]
+\fixedL & 0.90 & 1 & 0.0154 & [0.0144, 0.0164] & 0.0152 & [0.0143, 0.0162]\\
+ & & 2 & 0.0158 & [0.0148, 0.0168] & 0.0158 & [0.0148, 0.0167]\\
+ & & 5 & 0.0189 & [0.0178, 0.0200] & 0.0188 & [0.0177, 0.0199]\\
+ & & 10 & 0.0236 & [0.0222, 0.0250] & 0.0236 & [0.0222, 0.0250]\\
+ & & 20 & 0.0306 & [0.0288, 0.0324] & 0.0306 & [0.0288, 0.0323]\\
+ & & 50 & 0.0511 & [0.0479, 0.0541] & 0.0505 & [0.0472, 0.0534]\\
+\addlinespace[2pt]
+\fixedL & 0.99 & 1 & 0.0501 & [0.0471, 0.0532] & 0.0483 & [0.0454, 0.0512]\\
+ & & 2 & 0.0529 & [0.0497, 0.0561] & 0.0507 & [0.0476, 0.0539]\\
+ & & 5 & 0.0529 & [0.0500, 0.0559] & 0.0492 & [0.0459, 0.0524]\\
+ & & 10 & 0.0554 & [0.0518, 0.0592] & 0.0536 & [0.0501, 0.0573]\\
+ & & 20 & 0.0566 & [0.0530, 0.0604] & 0.0553 & [0.0517, 0.0589]\\
+ & & 50 & 0.0633 & [0.0595, 0.0671] & 0.0620 & [0.0582, 0.0657]\\
+\bottomrule
+\end{tabular}
+\end{table*}
+
+\subsection{Figures}
+
+\begin{figure*}[!t]
+\centering
+\includegraphics[width=\textwidth]{fixed_n_kl.png}
+\Description{Three panels plotting bias with 95\% confidence intervals, RMSE on a log scale with bootstrap 95\% intervals, and standard deviation on a log scale with bootstrap 95\% intervals, against the thinning step $k$ on a log scale, for $\phi\in\{0,0.5,0.9,0.99\}$ and an IID control, at a fixed retained sample size.}
+\caption{Fixed retained sample size (\fixedn) design, seed 0. The three panels show bias with a 95\% confidence interval, RMSE on a log scale with percentile-bootstrap 95\% intervals, and the standard deviation across trajectories on a log scale with the same bootstrap intervals. Coloured curves are AR(1) trajectories for different \(\phi\); the dashed black curve is the IID control averaged over \(\phi\). The horizontal axis is the thinning step \(k\) on a log scale. Source: \texttt{figures/\allowbreak fixed\_n\_kl.png}, generated from \rescsv\ and \texttt{results/\allowbreak full\_kl\_k4\_seed0\_bootstrap.csv}.}
+\label{fig:fixedn}
+\end{figure*}
+
+\begin{figure*}[!t]
+\centering
+\includegraphics[width=\textwidth]{fixed_L_kl.png}
+\Description{Three panels plotting bias with 95\% confidence intervals, RMSE on a log scale with bootstrap 95\% intervals, and standard deviation on a log scale with bootstrap 95\% intervals, against the thinning step $k$ on a log scale, for $\phi\in\{0,0.5,0.9,0.99\}$ and an IID control, at a fixed simulation length.}
+\caption{Fixed simulation length (\fixedL) design, seed 0. The panel structure is the same as Fig.~\ref{fig:fixedn}; RMSE and standard deviation carry percentile-bootstrap 95\% intervals. Because the retained sample size falls as \(k\) grows, the IID control rises with \(k\); the AR(1) curves for moderate dependence follow that finite-sample cost rather than improving. Source: \texttt{figures/\allowbreak fixed\_L\_kl.png}, generated from \rescsv\ and \texttt{results/\allowbreak full\_kl\_k4\_seed0\_bootstrap.csv}.}
+\label{fig:fixedL}
+\end{figure*}
+
+Fig.~\ref{fig:fixedn} shows the fixed-\(N\) pattern clearly: for \(\phi=0.99\), both bias and RMSE decrease monotonically as \(k\) increases, and the curve moves toward the IID control. The same qualitative pattern is visible for \(\phi=0.9\), but most of the gain is already obtained by \(k=10\). For \(\phi=0\) and \(0.5\), the curves are essentially flat at the IID level.
+
+Fig.~\ref{fig:fixedL} shows the opposite trade-off. The dashed IID control rises steeply as \(k\) increases because fewer observations are retained. The AR(1) curves for \(\phi=0.5\) and \(0.9\) largely track that finite-sample cost. For \(\phi=0.99\), the AR(1) curve is far above the IID control at \(k=1\), but the gap narrows as dependence is reduced; meanwhile the control itself rises, so the net RMSE does not improve.
+
+\subsection{Plug-in Diagnostic}\label{sec:plugin}
+
+A simple diagnostic decomposes the mean KL error into a part carried by the retained-sample variance and a remainder. For each trajectory, define
+\begin{equation}\label{eq:plugin}
+e_{\mathrm{plug}}=\frac12\ln\!\left(2\pi e\,s^2\right)-h,
+\end{equation}
+with \(s^2\) computed from the retained values using \texttt{ddof=1}; the summary standard deviation in Eq.~\eqref{eq:errors} uses the same convention. This is the error the Gaussian entropy formula would make if \(s^2\) were plugged in for the unknown variance. It is not the KL estimator and does not use nearest-neighbour distances.
+
+Table~\ref{tab:plugin} reports the decomposition for the \fixedn\ design at \(\phi=0.9\) and \(0.99\). Both shares are ratios to the mean KL error, \(\pi_{\mathrm{plug}}=\bar e_{\mathrm{plug}}/\bar e\) and \(\pi_{\mathrm{res}}=(\bar e-\bar e_{\mathrm{plug}})/\bar e\), so they sum to one by construction. At \(\phi=0.99\), \(k=1\), the plug-in term reproduces about 65\% of the mean error (\(\pi_{\mathrm{plug}}=0.65\)) and the residual share is 0.35; at \(k=50\) the split is 0.76 and 0.24. At \(\phi=0.9\), \(k=1\), the split is 0.61 and 0.39. Shares are omitted where \(\bar e\) is within rounding of zero.
+
+The decomposition says that for \fixedn\ at \(\phi=0.99\), most of the negative bias is accounted for by the retained-sample variance falling short of \(\sigma^2\): the Gaussian formula with \(s^2\) plugged in is already negative on average, and its mean error is the larger part of the KL error. The smaller residual may reflect nearest-neighbour clustering, sampling noise and the difference between the Gaussian plug-in functional and the KL functional. This is a decomposition of the mean error into two computable terms, not a causal proof: \(s^2\) is itself depressed by positive autocorrelation, so the two terms are not independent mechanisms. The diagnostic is also restricted to \fixedn, where the retained sample size is constant; it does not explain the \fixedL\ pattern, where \(N\) changes with \(k\).
+
+\begin{table}[!t]
+\centering
+\caption{Gaussian plug-in diagnostic for the \fixedn\ design, seed 0, AR(1) trajectories. Mean KL error \(\bar e\), mean plug-in error \(\bar e_{\mathrm{plug}}\), residual \(\bar e-\bar e_{\mathrm{plug}}\), plug-in share \(\pi_{\mathrm{plug}}=\bar e_{\mathrm{plug}}/\bar e\), and residual share \(\pi_{\mathrm{res}}=(\bar e-\bar e_{\mathrm{plug}})/\bar e\). The two shares sum to one by construction; both are omitted where \(\bar e\) is within rounding of zero. Source: \texttt{results/\allowbreak full\_kl\_k4\_seed0\_diagnostics.csv}.}
+\label{tab:plugin}
+\footnotesize
+\setlength{\tabcolsep}{3pt}
+\begin{tabular}{@{}c r r r r r r@{}}
+\toprule
+\(\phi\) & \(k\) & \(\bar e\) & \(\bar e_{\mathrm{plug}}\) & residual & \(\pi_{\mathrm{plug}}\) & \(\pi_{\mathrm{res}}\)\\
+\midrule
+0.90 & 1 & $-0.0208$ & $-0.0127$ & $-0.0081$ & 0.61 & 0.39\\
+ & 2 & $-0.0097$ & $-0.0045$ & $-0.0053$ & 0.46 & 0.54\\
+ & 5 & $-0.0051$ & $-0.0024$ & $-0.0027$ & 0.47 & 0.53\\
+ & 10 & $0.0002$ & $0.0008$ & $-0.0007$ & -- & --\\
+ & 20 & $-0.0040$ & $-0.0013$ & $-0.0027$ & 0.32 & 0.68\\
+ & 50 & $-0.0037$ & $-0.0013$ & $-0.0024$ & 0.35 & 0.65\\
+\addlinespace[3pt]
+0.99 & 1 & $-0.2090$ & $-0.1354$ & $-0.0736$ & 0.65 & 0.35\\
+ & 2 & $-0.1081$ & $-0.0662$ & $-0.0419$ & 0.61 & 0.39\\
+ & 5 & $-0.0474$ & $-0.0293$ & $-0.0181$ & 0.62 & 0.38\\
+ & 10 & $-0.0223$ & $-0.0135$ & $-0.0088$ & 0.60 & 0.40\\
+ & 20 & $-0.0095$ & $-0.0058$ & $-0.0037$ & 0.61 & 0.39\\
+ & 50 & $-0.0074$ & $-0.0056$ & $-0.0018$ & 0.76 & 0.24\\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\subsection{Replication Stability}
+
+The three full-grid seeds reproduce the same qualitative pattern. For the most extreme cell, \fixedn\ with \(\phi=0.99\) and \(k=1\), the bias across seeds 0, 1 and 2 is \(-0.2090\), \(-0.2124\) and \(-0.2138\), and the RMSE is 0.2735, 0.2848 and 0.2725. At the other end of the same design, \(k=50\), the bias is between \(-0.0074\) and \(-0.0039\) and the RMSE is between 0.0389 and 0.0398. For \fixedL\ at \(\phi=0.99\), the \(k=1\) RMSE is between 0.0483 and 0.0531, and the \(k=50\) RMSE is between 0.0633 and 0.0651. The conclusions are therefore not an artefact of a single seed. Table~\ref{tab:seeds} gives the mean and the min--max range across the three seeds for all key cells.
+
+\begin{table*}[!t]
+\centering
+\caption{Key cells across seeds 0, 1 and 2: mean bias and mean RMSE (nats) with the min--max range over the three seeds. AR(1) trajectories only. Source: \texttt{results/\allowbreak full\_kl\_k4\_seed0.csv}, \texttt{seed1.csv} and \texttt{seed2.csv}.}
+\label{tab:seeds}
+\footnotesize
+\setlength{\tabcolsep}{4pt}
+\begin{tabular}{@{}l c r cc cc@{}}
+\toprule
+Design & \(\phi\) & \(k\) & Bias mean & [min, max] & RMSE mean & [min, max]\\
+\midrule
+\fixedn & 0.90 & 1 & $-0.0210$ & [$-0.0215$, $-0.0207$] & 0.0751 & [0.0737, 0.0761]\\
+ & & 2 & $-0.0086$ & [$-0.0097$, $-0.0080$] & 0.0532 & [0.0513, 0.0549]\\
+ & & 5 & $-0.0058$ & [$-0.0061$, $-0.0051$] & 0.0382 & [0.0379, 0.0384]\\
+ & & 10 & $-0.0023$ & [$-0.0039$, $0.0002$] & 0.0323 & [0.0321, 0.0326]\\
+ & & 20 & $-0.0024$ & [$-0.0040$, $-0.0010$] & 0.0309 & [0.0300, 0.0322]\\
+ & & 50 & $-0.0026$ & [$-0.0037$, $-0.0016$] & 0.0309 & [0.0307, 0.0313]\\
+\addlinespace[2pt]
+\fixedn & 0.99 & 1 & $-0.2117$ & [$-0.2138$, $-0.2090$] & 0.2769 & [0.2725, 0.2848]\\
+ & & 2 & $-0.1118$ & [$-0.1185$, $-0.1081$] & 0.1779 & [0.1737, 0.1843]\\
+ & & 5 & $-0.0487$ & [$-0.0510$, $-0.0474$] & 0.1069 & [0.1050, 0.1096]\\
+ & & 10 & $-0.0205$ & [$-0.0223$, $-0.0193$] & 0.0745 & [0.0717, 0.0767]\\
+ & & 20 & $-0.0094$ & [$-0.0110$, $-0.0077$] & 0.0554 & [0.0541, 0.0569]\\
+ & & 50 & $-0.0062$ & [$-0.0074$, $-0.0039$] & 0.0394 & [0.0389, 0.0398]\\
+\addlinespace[2pt]
+\fixedL & 0.90 & 1 & $-0.0015$ & [$-0.0022$, $-0.0004$] & 0.0160 & [0.0154, 0.0165]\\
+ & & 2 & $-0.0011$ & [$-0.0014$, $-0.0006$] & 0.0162 & [0.0158, 0.0168]\\
+ & & 5 & $-0.0014$ & [$-0.0019$, $-0.0008$] & 0.0192 & [0.0189, 0.0197]\\
+ & & 10 & $-0.0017$ & [$-0.0026$, $-0.0001$] & 0.0241 & [0.0236, 0.0246]\\
+ & & 20 & $-0.0029$ & [$-0.0046$, $-0.0015$] & 0.0305 & [0.0296, 0.0312]\\
+ & & 50 & $-0.0080$ & [$-0.0111$, $-0.0047$] & 0.0498 & [0.0480, 0.0511]\\
+\addlinespace[2pt]
+\fixedL & 0.99 & 1 & $-0.0132$ & [$-0.0146$, $-0.0117$] & 0.0505 & [0.0483, 0.0531]\\
+ & & 2 & $-0.0146$ & [$-0.0155$, $-0.0130$] & 0.0515 & [0.0506, 0.0529]\\
+ & & 5 & $-0.0153$ & [$-0.0195$, $-0.0100$] & 0.0534 & [0.0528, 0.0545]\\
+ & & 10 & $-0.0127$ & [$-0.0141$, $-0.0113$] & 0.0533 & [0.0520, 0.0554]\\
+ & & 20 & $-0.0124$ & [$-0.0130$, $-0.0116$] & 0.0560 & [0.0550, 0.0566]\\
+ & & 50 & $-0.0120$ & [$-0.0137$, $-0.0093$] & 0.0641 & [0.0633, 0.0651]\\
+\bottomrule
+\end{tabular}
+\end{table*}
+
+\subsection{Interpretation}
+
+Two competing effects are visible in the results.
+
+\begin{enumerate}
+\item \textbf{Dependence inflates error.} Positive autocorrelation makes consecutive observations redundant; at a fixed retained sample size, the retained sample is therefore less informative than an independent sample of the same length. Two consequences are visible. The dispersion across trajectories increases, because the effective amount of independent information is smaller than the nominal sample size. And the retained-sample variance \(s^2\) falls short of \(\sigma^2\) on average, so a Gaussian plug-in already underestimates the entropy: Table~\ref{tab:plugin} attributes about 65\% of the mean error at \(\phi=0.99\), \(k=1\), to this term, leaving a smaller residual that is consistent with nearest-neighbour clustering and other finite-sample effects. That split is a decomposition of the mean error, not a causal proof.
+\item \textbf{Thinning costs observations.} Under \fixedn, the retained sample is held at 1,000, so the dependence effect dominates and thinning helps. Under \fixedL, the retained sample shrinks as \(k\) grows, so the finite-sample variance rises. Whether thinning helps depends on which constraint is binding.
+\end{enumerate}
+
+The effective-sample-size heuristic explains the qualitative pattern. For \(\phi=0.99\) and \fixedn, \(\Tint(1)=199\) gives \(\Neff\approx 5\) out of 1,000 retained points; at \(k=50\), \(\Tint(50)\approx 4.06\) gives \(\Neff\approx 246\). For \fixedL\ at \(\phi=0.99\), \(\Neff=(L/k)/\Tint(k)\) is approximately 100 across the whole grid, because the reduction in correlation roughly balances the loss of observations. For \(\phi=0.9\), by contrast, \fixedL\ \(\Neff\) falls from about 1,053 at \(k=1\) to about 396 at \(k=50\). These values are theoretical heuristics computed from the formula in \texttt{src/\allowbreak theory.py}; they are not outputs of the KL pipeline.
+
+The central empirical finding is therefore conditional on the design. At a fixed retained sample size, less frequent recording substantially improves estimation for strongly persistent processes, at the cost of a longer simulated series. At a fixed simulation length, less frequent recording does not improve RMSE in this grid: for moderate dependence the loss of observations dominates, and for strong dependence the residual dependence at \(k=50\) (\(\phi^{50}\approx 0.605\)) is still substantial while only 400 observations remain.
+
+Two theoretical expectations follow from Section~\ref{sec:model}. First, at fixed retained sample size, the only effect of thinning is to reduce dependence, so the estimation error should fall with \(k\) toward the IID level; the results agree for \(\phi=0.9\) and \(0.99\), where both bias and RMSE decrease monotonically and approach the IID control. Second, at fixed simulation length, thinning removes observations and reduces dependence roughly in step, so it should give no net benefit; the results agree, with the \(\phi=0.99\) RMSE staying between 0.0501 and 0.0633 and the moderate-\(\phi\) curves tracking the rising IID baseline. The agreement is qualitative: the grid is coarse and the estimator is provisional.
+
+\section{Limitations and Remaining Gaps}
+
+\begin{itemize}
+\item \textbf{Estimator formula pending.} The largest limitation is that the supervisor's exact formula and conventions are not yet confirmed. The standard one-dimensional KL formula above is provisional. A different prescribed estimator may change the numerical results. The report therefore cannot be treated as final.
+\item \textbf{One estimator and one neighbourhood size.} All results use \(\knn=4\). No sensitivity analysis over \(\knn\) was performed.
+\item \textbf{One-dimensional marginal target.} The estimator targets \(h(X)\), not the entropy rate \(h'(X)\). The results do not answer questions about estimating the entropy rate from dependent observations.
+\item \textbf{Grid coverage.} Only non-negative \(\phi\) values and a coarse grid of \(k\) were studied. Negative autocorrelation, intermediate \(\phi\) values and larger thinning intervals are not covered.
+\item \textbf{No formal tests for differences between cells.} The figures provide 95\% confidence intervals for mean bias and percentile-bootstrap intervals for RMSE and standard deviation, but no hypothesis tests compare designs.
+\item \textbf{Trajectory-level storage is limited to seed 0.} The summary CSVs remain the committed result format. Per-trajectory estimates, sample variances and plug-in errors are stored for seed 0 only; seeds 1 and 2 retain summary-level replication checks.
+\item \textbf{Residual dependence at the largest \(k\).} For \(\phi=0.99\), \(k=50\) gives \(\phi^k\approx 0.605\), so the thinned series is still strongly dependent. The grid does not reach an effectively independent sample in that case.
+\item \textbf{The effective-sample-size explanation is heuristic.} \(\Neff=N/\Tint\) is the usual asymptotic variance factor for a sample mean under an AR(1) model, but the KL estimator is a nonlinear nearest-neighbour statistic. The heuristic explains direction, not exact finite-sample RMSE.
+\item \textbf{No external literature comparison.} This report uses the project brief, research notes and repository outputs. It does not claim a literature benchmark for KL estimation under dependence.
+\end{itemize}
+
+\section{Reproducibility}
+
+The repository is \texttt{ar1-entropy-estimation} \cite{repo}. The reported full runs can be reproduced from the repository root with:
+\begin{lstlisting}[language=bash]
+uv sync
+uv run pytest
+uv run python -m experiments.run_simulation --estimator kl --k_nn 4 --seed 0
+uv run python -m experiments.run_simulation --estimator kl --k_nn 4 --seed 1
+uv run python -m experiments.run_simulation --estimator kl --k_nn 4 --seed 2
+uv run python -m src.analysis --trajectories results/full_kl_k4_seed0_trajectories.npz
+uv run python -m src.plots --pattern "results/full_kl_k4_seed0.csv"
+\end{lstlisting}
+
+Each results CSV has a same-stem metadata JSON recording the run timestamp, git commit and whether the working tree was dirty, estimator name, estimator parameters, any runner options the estimator ignored, \(\knn\), seed, \(R\), the \(\phi\) and \(k\) grids, the design sizes, and the Python/NumPy/SciPy/pandas versions. The committed full runs used Python 3.12.14, NumPy 2.5.4, SciPy 1.18.1 and pandas 3.1.1. The seed-0 run also writes a same-stem \texttt{\_trajectories.npz} file with one row per trajectory; \texttt{src.analysis} reads it to write \texttt{\_bootstrap.csv} and \texttt{\_diagnostics.csv}.
+
+Checks performed for this revision:
+\begin{itemize}
+\item \texttt{uv run pytest -q}: all tests pass.
+\item Re-running seed 0 reproduced \rescsv\ exactly (SHA256 \texttt{C7CEF\allowbreak{}FFC26F6A\allowbreak{}48F5747D\allowbreak{}40961FDC\allowbreak{}004A0C96\allowbreak{}5AD1C72A\allowbreak{}F6F0668D\allowbreak{}B7031C5F\allowbreak{}6DC}) while additionally writing the trajectory file.
+\item Regenerating the two figures from \rescsv\ and the bootstrap table reproduces the current PNG files.
+\item The reported tables were read directly from \rescsv, the bootstrap and diagnostics CSVs, and the three seed CSVs; the two share columns of Table~\ref{tab:plugin} are ratios of the three error columns listed in the diagnostics CSV.
+\end{itemize}
+
+This revision changed the estimator registry, the simulation runner, the experiment loop and the plotting script, and regenerated the two figures with bootstrap error bars. The summary CSV schema and the committed summary values are unchanged.
+
+\section{Conclusion}
+
+The experiment provides a clean controlled benchmark for the effect of observation frequency on marginal entropy estimation. Because the Gaussian AR(1) model preserves its marginal distribution under thinning, the true entropy is constant at 1.41894 nats for \(\sigma=1\). The measured differences are therefore estimation errors, not changes in the target.
+
+The main finding is a design-dependent trade-off. At a fixed retained sample size, thinning strongly reduces both bias and dispersion for highly persistent processes: for \(\phi=0.99\), the seed-0 RMSE falls from 0.2735 at \(k=1\) to 0.0398 at \(k=50\), while the simulated series grows from 1,000 to 50,000 observations. At a fixed simulation length, thinning does not improve RMSE in this grid: the loss of retained observations offsets the reduction in dependence, and for \(\phi=0.99\) the RMSE stays between 0.0501 and 0.0633. The IID controls and the three seeded replications support the robustness of these patterns.
+
+The plug-in decomposition of Section~\ref{sec:plugin} attributes most of the fixed-\(N\) negative bias under strong dependence to the retained-sample variance falling short of \(\sigma^2\), leaving a smaller residual. That is a decomposition of the mean error, not a causal attribution, and it does not extend to the \fixedL\ design.
+
+These conclusions are conditional on the currently implemented one-dimensional KL estimator with \(\knn=4\). They are pilot results obtained with a provisional estimator, and the exact estimator formula prescribed by the supervisor remains pending. \textbf{This report is therefore a draft, not a final submission.}
+
+\begin{thebibliography}{6}
+\bibitem{brief}
+\emph{Entropy Estimation Semester 3: Project Brief}. University of Luxembourg. Available as \texttt{docs/\allowbreak Entropy\_Estimation\_Semester\_3.pdf}.
+\bibitem{notes}
+\emph{Research Notes, Parts A--G}. Available as \texttt{docs/notes.pdf}.
+\bibitem{repo}
+\emph{ar1-entropy-estimation}: implementation and experimental runner (\texttt{src/}, \texttt{experiments/}), result summaries and metadata (\texttt{results/}), and figures (\texttt{figures/}).
+\bibitem{kozachenko1987}
+L.~F. Kozachenko and N.~N. Leonenko, ``Sample estimate of the entropy of a random vector,'' \emph{Problems of Information Transmission}, vol.~23, no.~2, pp.~95--101, 1987. Russian original: \emph{Problemy Peredachi Informatsii}, vol.~23, no.~2, pp.~95--101, 1987.
+\bibitem{kraskov2004}
+A.~Kraskov, H.~St\"ogbauer, and P.~Grassberger, ``Estimating mutual information,'' \emph{Physical Review E}, vol.~69, no.~6, art.~066138, 2004, doi:10.1103/PhysRevE.69.066138.
+\bibitem{wolff2004}
+U.~Wolff, ``Monte Carlo errors with less errors,'' \emph{Computer Physics Communications}, vol.~156, no.~2, pp.~143--153, 2004, doi:10.1016/S0010-4655(03)00467-3.
+\end{thebibliography}
+
+\end{document}
