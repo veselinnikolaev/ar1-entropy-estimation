@@ -42,7 +42,13 @@ def plot_design(df, design, estimator, outdir, bootstrap=None):
                 )
                 continue
             yerr = _bootstrap_errors(
-                bootstrap, design, estimator, phi, g.k.to_numpy(), col, g[col].to_numpy()
+                bootstrap,
+                design,
+                estimator,
+                phi,
+                g.k.to_numpy(),
+                col,
+                g[col].to_numpy(),
             )
             if yerr is None:
                 ax.plot(g.k, g[col], marker="o", label=f"phi={phi}")

@@ -107,9 +107,7 @@ def diagnostics_table(trajectories: pd.DataFrame) -> pd.DataFrame:
     rows = []
     for keys, group in trajectories.groupby(list(GROUP_COLUMNS), sort=False):
         design, phi, k, kind = keys
-        mean_kl_error = float(
-            (group["estimate"] - group["target"]).mean()
-        )
+        mean_kl_error = float((group["estimate"] - group["target"]).mean())
         mean_plugin_error = float(group["plugin_error"].mean())
         residual = mean_kl_error - mean_plugin_error
         if mean_kl_error != 0:

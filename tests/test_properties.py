@@ -67,7 +67,13 @@ def test_fixed_l_requires_k_to_divide_l():
 
 def test_fixed_l_retains_exactly_l_over_k_points():
     rows, trajectories = one_cell(
-        "fixed_L", 0.0, 5, 10, 2, 1.0, KozachenkoLeonenkoEstimator(1),
+        "fixed_L",
+        0.0,
+        5,
+        10,
+        2,
+        1.0,
+        KozachenkoLeonenkoEstimator(1),
         np.random.default_rng(0),
     )
     assert {row["n_ret"] for row in rows} == {2}

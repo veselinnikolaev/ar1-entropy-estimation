@@ -49,9 +49,7 @@ def one_cell(design, phi, k, size, R, sigma, est, rng):
                     "estimate": estimate,
                     "sample_var": sample_var,
                     "target": h,
-                    "plugin_error": float(
-                        gaussian_plugin_error(sample_var, h)
-                    ),
+                    "plugin_error": float(gaussian_plugin_error(sample_var, h)),
                 }
             )
     rows = []

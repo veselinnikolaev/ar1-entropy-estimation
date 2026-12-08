@@ -2,6 +2,7 @@ import numpy as np
 import pandas as pd
 import pytest
 
+from experiments.run_simulation import write_trajectories
 from src.analysis import (
     bootstrap_intervals,
     bootstrap_table,
@@ -10,7 +11,6 @@ from src.analysis import (
 )
 from src.experiment import gaussian_plugin_error
 from src.plots import _bootstrap_errors
-from experiments.run_simulation import write_trajectories
 
 
 def test_bootstrap_intervals_reports_point_estimates_and_bounds():
