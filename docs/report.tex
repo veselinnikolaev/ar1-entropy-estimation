@@ -27,7 +27,10 @@
 \newcommand{\Nret}{N_{\mathrm{ret}}}
 \newcommand{\Neff}{N_{\mathrm{eff}}}
 \newcommand{\Tint}{\tau_{\mathrm{int}}}
-\newcommand{\rescsv}{\texttt{results/\allowbreak full\_kl\_\allowbreak k4\_seed0.csv}}
+\newcommand{\rescsv}{\texttt{results/\allowbreak full\_kl\_\allowbreak k4/\allowbreak seed0/\allowbreak full\_kl\_\allowbreak k4\_seed0.csv}}
+\newcommand{\resboot}{\texttt{results/\allowbreak full\_kl\_\allowbreak k4/\allowbreak seed0/\allowbreak full\_kl\_\allowbreak k4\_seed0\_bootstrap.csv}}
+\newcommand{\resnpz}{\texttt{results/\allowbreak full\_kl\_\allowbreak k4/\allowbreak seed0/\allowbreak full\_kl\_\allowbreak k4\_seed0\_trajectories.npz}}
+\newcommand{\resdiag}{\texttt{results/\allowbreak full\_kl\_\allowbreak k4/\allowbreak seed0/\allowbreak full\_kl\_\allowbreak k4\_seed0\_diagnostics.csv}}
 
 %% ---------------------------------------------------------------------------
 %% Code listings
@@ -265,7 +268,7 @@ Three complete full-grid runs are committed, with seeds 0, 1 and 2. Each run con
 
 For seed 0, every trajectory estimate is stored beside the summary CSV in a compressed NPZ file, together with the retained-sample variance and the Gaussian plug-in error defined in Section~\ref{sec:plugin}. The summary CSV format is unchanged; the NPZ is an additional audit and resampling input for \texttt{src/\allowbreak analysis.py}.
 
-A smaller \texttt{quick} output is also present in \texttt{results/}, but it uses \(R=20\), two values of \(\phi\) and two values of \(k\). It is not used for any inferential claim in this report.
+A smaller \texttt{quick} output is also present in \texttt{results/\allowbreak quick\_kl\_\allowbreak k4/\allowbreak seed0/}, but it uses \(R=20\), two values of \(\phi\) and two values of \(k\). It is not used for any inferential claim in this report.
 
 \section{Estimation Methodology and Validation}\label{sec:method}
 
@@ -337,13 +340,13 @@ The current test suite passes in full: \texttt{uv run pytest -q} reports \textbf
 \item The bootstrap interval routine returns the stored point estimates, contains them inside its intervals and is reproducible for a fixed seed.
 \end{itemize}
 
-The two figures are now generated with percentile-bootstrap error bars for RMSE and standard deviation, so they differ from the earlier committed PNGs by design. Regenerating them from \rescsv\ and \texttt{results/\allowbreak full\_kl\_k4\_seed0\_bootstrap.csv} reproduces the current files.
+The two figures are now generated with percentile-bootstrap error bars for RMSE and standard deviation, so they differ from the earlier committed PNGs by design. Regenerating them from \rescsv\ and \resboot\ reproduces the current files.
 
 These checks validate the implementation and its IID behaviour. They do not establish that the estimator is unbiased under dependent sampling; that is precisely what the experiments measure.
 
 \section{Results}
 
-All values in this section are in nats. The true value is \(h(X)=1.41894\) for every cell. Negative bias means underestimation. Unless stated otherwise, tables use \rescsv and seed 0; the per-trajectory file \texttt{results/\allowbreak full\_kl\_k4\_seed0\_trajectories.npz} supplies the bootstrap intervals and the plug-in diagnostic. Figures use the same seed.
+All values in this section are in nats. The true value is \(h(X)=1.41894\) for every cell. Negative bias means underestimation. Unless stated otherwise, tables use \rescsv and seed 0; the per-trajectory file \resnpz\ supplies the bootstrap intervals and the plug-in diagnostic. Figures use the same seed.
 
 \subsection{Fixed Retained Sample Size}
 
@@ -433,7 +436,7 @@ Table~\ref{tab:bootstrap} reports percentile-bootstrap 95\% intervals for RMSE a
 
 \begin{table*}[!t]
 \centering
-\caption{Key cells, seed 0: RMSE and across-trajectory standard deviation of the error (nats) with percentile-bootstrap 95\% intervals (\(B=2{,}000\) resamples, fixed seed). AR(1) trajectories only. Source: \texttt{results/\allowbreak full\_kl\_k4\_seed0\_bootstrap.csv}.}
+\caption{Key cells, seed 0: RMSE and across-trajectory standard deviation of the error (nats) with percentile-bootstrap 95\% intervals (\(B=2{,}000\) resamples, fixed seed). AR(1) trajectories only. Source: \resboot.}
 \label{tab:bootstrap}
 \footnotesize
 \setlength{\tabcolsep}{4pt}
@@ -478,7 +481,7 @@ Design & \(\phi\) & \(k\) & RMSE & 95\% interval & std & 95\% interval\\
 \centering
 \includegraphics[width=\textwidth]{fixed_n_kl.png}
 \Description{Three panels plotting bias with 95\% confidence intervals, RMSE on a log scale with bootstrap 95\% intervals, and standard deviation on a log scale with bootstrap 95\% intervals, against the thinning step $k$ on a log scale, for $\phi\in\{0,0.5,0.9,0.99\}$ and an IID control, at a fixed retained sample size.}
-\caption{Fixed retained sample size (\fixedn) design, seed 0. The three panels show bias with a 95\% confidence interval, RMSE on a log scale with percentile-bootstrap 95\% intervals, and the standard deviation across trajectories on a log scale with the same bootstrap intervals. Coloured curves are AR(1) trajectories for different \(\phi\); the dashed black curve is the IID control averaged over \(\phi\). The horizontal axis is the thinning step \(k\) on a log scale. Source: \texttt{figures/\allowbreak fixed\_n\_kl.png}, generated from \rescsv\ and \texttt{results/\allowbreak full\_kl\_k4\_seed0\_bootstrap.csv}.}
+\caption{Fixed retained sample size (\fixedn) design, seed 0. The three panels show bias with a 95\% confidence interval, RMSE on a log scale with percentile-bootstrap 95\% intervals, and the standard deviation across trajectories on a log scale with the same bootstrap intervals. Coloured curves are AR(1) trajectories for different \(\phi\); the dashed black curve is the IID control averaged over \(\phi\). The horizontal axis is the thinning step \(k\) on a log scale. Source: \texttt{figures/\allowbreak fixed\_n\_kl.png}, generated from \rescsv\ and \resboot.}
 \label{fig:fixedn}
 \end{figure*}
 
@@ -486,7 +489,7 @@ Design & \(\phi\) & \(k\) & RMSE & 95\% interval & std & 95\% interval\\
 \centering
 \includegraphics[width=\textwidth]{fixed_L_kl.png}
 \Description{Three panels plotting bias with 95\% confidence intervals, RMSE on a log scale with bootstrap 95\% intervals, and standard deviation on a log scale with bootstrap 95\% intervals, against the thinning step $k$ on a log scale, for $\phi\in\{0,0.5,0.9,0.99\}$ and an IID control, at a fixed simulation length.}
-\caption{Fixed simulation length (\fixedL) design, seed 0. The panel structure is the same as Fig.~\ref{fig:fixedn}; RMSE and standard deviation carry percentile-bootstrap 95\% intervals. Because the retained sample size falls as \(k\) grows, the IID control rises with \(k\); the AR(1) curves for moderate dependence follow that finite-sample cost rather than improving. Source: \texttt{figures/\allowbreak fixed\_L\_kl.png}, generated from \rescsv\ and \texttt{results/\allowbreak full\_kl\_k4\_seed0\_bootstrap.csv}.}
+\caption{Fixed simulation length (\fixedL) design, seed 0. The panel structure is the same as Fig.~\ref{fig:fixedn}; RMSE and standard deviation carry percentile-bootstrap 95\% intervals. Because the retained sample size falls as \(k\) grows, the IID control rises with \(k\); the AR(1) curves for moderate dependence follow that finite-sample cost rather than improving. Source: \texttt{figures/\allowbreak fixed\_L\_kl.png}, generated from \rescsv\ and \resboot.}
 \label{fig:fixedL}
 \end{figure*}
 
@@ -508,7 +511,7 @@ The decomposition says that for \fixedn\ at \(\phi=0.99\), most of the negative 
 
 \begin{table}[!t]
 \centering
-\caption{Gaussian plug-in diagnostic for the \fixedn\ design, seed 0, AR(1) trajectories. Mean KL error \(\bar e\), mean plug-in error \(\bar e_{\mathrm{plug}}\), residual \(\bar e-\bar e_{\mathrm{plug}}\), plug-in share \(\pi_{\mathrm{plug}}=\bar e_{\mathrm{plug}}/\bar e\), and residual share \(\pi_{\mathrm{res}}=(\bar e-\bar e_{\mathrm{plug}})/\bar e\). The two shares sum to one by construction; both are omitted where \(\bar e\) is within rounding of zero. Source: \texttt{results/\allowbreak full\_kl\_k4\_seed0\_diagnostics.csv}.}
+\caption{Gaussian plug-in diagnostic for the \fixedn\ design, seed 0, AR(1) trajectories. Mean KL error \(\bar e\), mean plug-in error \(\bar e_{\mathrm{plug}}\), residual \(\bar e-\bar e_{\mathrm{plug}}\), plug-in share \(\pi_{\mathrm{plug}}=\bar e_{\mathrm{plug}}/\bar e\), and residual share \(\pi_{\mathrm{res}}=(\bar e-\bar e_{\mathrm{plug}})/\bar e\). The two shares sum to one by construction; both are omitted where \(\bar e\) is within rounding of zero. Source: \resdiag.}
 \label{tab:plugin}
 \footnotesize
 \setlength{\tabcolsep}{3pt}
@@ -539,7 +542,7 @@ The three full-grid seeds reproduce the same qualitative pattern. For the most e
 
 \begin{table*}[!t]
 \centering
-\caption{Key cells across seeds 0, 1 and 2: mean bias and mean RMSE (nats) with the min--max range over the three seeds. AR(1) trajectories only. Source: \texttt{results/\allowbreak full\_kl\_k4\_seed0.csv}, \texttt{seed1.csv} and \texttt{seed2.csv}.}
+\caption{Key cells across seeds 0, 1 and 2: mean bias and mean RMSE (nats) with the min--max range over the three seeds. AR(1) trajectories only. Source: \rescsv, \texttt{results/\allowbreak full\_kl\_\allowbreak k4/\allowbreak seed1/\allowbreak full\_kl\_\allowbreak k4\_seed1.csv} and \texttt{results/\allowbreak full\_kl\_\allowbreak k4/\allowbreak seed2/\allowbreak full\_kl\_\allowbreak k4\_seed2.csv}.}
 \label{tab:seeds}
 \footnotesize
 \setlength{\tabcolsep}{4pt}
@@ -616,8 +619,8 @@ uv run pytest
 uv run python -m experiments.run_simulation --estimator kl --k_nn 4 --seed 0
 uv run python -m experiments.run_simulation --estimator kl --k_nn 4 --seed 1
 uv run python -m experiments.run_simulation --estimator kl --k_nn 4 --seed 2
-uv run python -m src.analysis --trajectories results/full_kl_k4_seed0_trajectories.npz
-uv run python -m src.plots --pattern "results/full_kl_k4_seed0.csv"
+uv run python -m src.analysis --trajectories results/full_kl_k4/seed0/full_kl_k4_seed0_trajectories.npz
+uv run python -m src.plots --pattern "results/full_kl_k4/seed0/full_kl_k4_seed0.csv"
 \end{lstlisting}
 
 Each results CSV has a same-stem metadata JSON recording the run timestamp, git commit and whether the working tree was dirty, estimator name, estimator parameters, any runner options the estimator ignored, \(\knn\), seed, \(R\), the \(\phi\) and \(k\) grids, the design sizes, and the Python/NumPy/SciPy/pandas versions. The committed full runs used Python 3.12.14, NumPy 2.5.4, SciPy 1.18.1 and pandas 3.1.1. The seed-0 run also writes a same-stem \texttt{\_trajectories.npz} file with one row per trajectory; \texttt{src.analysis} reads it to write \texttt{\_bootstrap.csv} and \texttt{\_diagnostics.csv}.

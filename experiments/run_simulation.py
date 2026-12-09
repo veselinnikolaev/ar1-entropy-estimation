@@ -105,15 +105,17 @@ DERIVED_CSV_SUFFIXES = ("_bootstrap.csv", "_diagnostics.csv")
 
 
 def discover_result_csvs() -> list[Path]:
-    """Return summary CSVs directly inside the repository's results/, sorted.
+    """Return summary CSVs anywhere under the repository's results/, sorted.
 
-    Derived tables such as ``*_bootstrap.csv`` and ``*_diagnostics.csv`` are
-    built by ``src.analysis`` and do not carry the summary schema, so they are
-    excluded from summary validation.
+    Results live one directory per run configuration and seed
+    (``results/<run>/<seed>/``), so discovery is recursive. Derived tables such
+    as ``*_bootstrap.csv`` and ``*_diagnostics.csv`` are built by
+    ``src.analysis`` and do not carry the summary schema, so they are excluded
+    from summary validation.
     """
     return sorted(
         path
-        for path in RESULTS_DIR.glob("*.csv")
+        for path in RESULTS_DIR.rglob("*.csv")
         if not path.name.endswith(DERIVED_CSV_SUFFIXES)
     )
 
@@ -160,7 +162,7 @@ def validate_results() -> int:
     csv_paths = discover_result_csvs()
     findings = []
     if not csv_paths:
-        findings.append("no CSV files found directly in results/")
+        findings.append("no CSV files found under results/")
     else:
         findings.extend(check_companions(csv_paths))
         findings.extend(check_csv_headers(csv_paths))
@@ -214,8 +216,10 @@ def main():
         seed=a.seed,
         return_trajectories=True,
     )
-    Path("results").mkdir(exist_ok=True)
-    out = Path(f"results/{name}_{est.name}_k{a.k_nn}_seed{a.seed}.csv")
+    run = f"{name}_{est.name}_k{a.k_nn}"
+    stem = f"{run}_seed{a.seed}"
+    out = Path("results") / run / f"seed{a.seed}" / f"{stem}.csv"
+    out.parent.mkdir(parents=True, exist_ok=True)
     df.to_csv(out, index=False)
     traj = write_trajectories(
         out.with_name(f"{out.stem}_trajectories.npz"), trajectories

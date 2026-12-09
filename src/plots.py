@@ -83,7 +83,7 @@ def plot_design(df, design, estimator, outdir, bootstrap=None):
 
 def main():
     ap = argparse.ArgumentParser()
-    ap.add_argument("--pattern", default="results/full_*.csv")
+    ap.add_argument("--pattern", default="results/full_*/*/*.csv")
     ap.add_argument("--outdir", default="figures")
     ap.add_argument(
         "--bootstrap",
@@ -92,7 +92,11 @@ def main():
     )
     a = ap.parse_args()
 
-    files = sorted(Path(".").glob(a.pattern))
+    files = sorted(
+        path
+        for path in Path(".").glob(a.pattern)
+        if not path.name.endswith(("_bootstrap.csv", "_diagnostics.csv"))
+    )
     if not files:
         raise SystemExit(f"No files match {a.pattern}")
     df = pd.concat([pd.read_csv(f) for f in files], ignore_index=True)

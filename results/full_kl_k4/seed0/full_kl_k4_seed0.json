@@ -1,9 +1,14 @@
 {
-  "timestamp_utc": "2026-11-07T02:42:15.402600+00:00",
-  "git_commit": "ae407effeff95a7cfc3a46f48e116ad4c0870d32",
+  "timestamp_utc": "2026-12-09T11:19:09.486235+00:00",
+  "git_commit": "12611de8a8beacb79cb6ce684ceff2d886e3fef4",
+  "git_dirty": true,
   "estimator": "kl",
+  "estimator_params": {
+    "k_nn": 4
+  },
+  "ignored_runner_options": [],
   "k_nn": 4,
-  "seed": 2,
+  "seed": 0,
   "R": 500,
   "phis": [
     0.0,

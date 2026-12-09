@@ -16,7 +16,7 @@ marginal entropy h(X) = 0.5 ln(2*pi*e*sigma^2).
 - `src/analysis.py`: bootstrap intervals and plug-in diagnostics from per-trajectory NPZ
 - `experiments/run_simulation.py`: command-line entry point
 - `tests/`: estimator and generator validation
-- `results/`: CSV outputs; each results CSV has a matching metadata JSON with the same stem; `figures/`: generated plots
+- `results/<run>/<seed>/`: one folder per run configuration and seed, holding the summary CSV, matching metadata JSON, per-trajectory NPZ, and derived bootstrap/diagnostics tables; `figures/`: generated plots
 
 ## Setup
 ```bash
@@ -28,12 +28,13 @@ uv sync
 uv run pytest
 uv run python -m experiments.run_simulation --quick
 uv run python -m experiments.run_simulation --estimator kl --k_nn 4 --seed 0
-uv run python -m src.analysis --trajectories results/full_kl_k4_seed0_trajectories.npz
-uv run python -m src.plots --pattern "results/full_kl_k4_seed0.csv"
+uv run python -m src.analysis --trajectories results/full_kl_k4/seed0/full_kl_k4_seed0_trajectories.npz
+uv run python -m src.plots --pattern "results/full_kl_k4/seed0/full_kl_k4_seed0.csv"
 uv run python -m experiments.run_simulation --validate-results
 ```
 
-`--validate-results` is a read-only check of the summary CSVs directly inside `results/`:
+`--validate-results` is a read-only check of the summary CSVs anywhere under `results/`
+(discovery is recursive):
 each summary CSV must have a same-stem metadata JSON and its header must contain the
 columns emitted by the grid runner (extra columns are allowed). Derived tables written by
 `src/analysis.py` (`*_bootstrap.csv`, `*_diagnostics.csv`) are excluded because they do
@@ -49,9 +50,27 @@ recorded, and exits non-zero otherwise (including when `results/` has no CSVs).
 - `fixed_L`: total length L = 20000 (retain L/k)
 - Each trajectory is paired with an iid N(0, sigma^2) control of the same retained size
 - Reproducibility: per-cell RNG streams spawned from `SeedSequence(seed)`
-- Each summary CSV has a companion per-trajectory NPZ (estimates, retained-sample
-  variance, Gaussian plug-in error); bootstrap intervals and diagnostics are
-  written by `src/analysis.py`
+- Runs write a companion per-trajectory NPZ (estimates, retained-sample variance,
+  Gaussian plug-in error); `src/analysis.py` derives bootstrap intervals and
+  diagnostics from it (see below)
+
+## Per-trajectory NPZ files
+
+A run also writes `results/<run>/<seed>/<name>_trajectories.npz`, one row per trajectory, with
+the arrays `estimator, design, phi, k, L, n_ret, kind, r, estimate, sample_var,
+target, plugin_error`. `r` is the trajectory index, `target` is the true marginal
+entropy, `sample_var` is the retained-sample variance (`ddof=1`), and
+`plugin_error` is the Gaussian plug-in error. `src/analysis.py` reads the file to
+build the bootstrap and diagnostics tables.
+
+```python
+import numpy as np
+
+with np.load(
+    "results/full_kl_k4/seed0/full_kl_k4_seed0_trajectories.npz", allow_pickle=False
+) as data:
+    estimates = data["estimate"]  # shape (48000,)
+```
 
 ## Change log
 - Initial pipeline: generator, theory, KL estimator, tests

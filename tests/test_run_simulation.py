@@ -143,15 +143,16 @@ def test_required_columns_match_established_layout():
     assert run_simulation.REQUIRED_RESULT_COLUMNS == EXPECTED_COLUMNS
 
 
-def test_discover_result_csvs_top_level_only(tmp_path, monkeypatch):
+def test_discover_result_csvs_is_recursive(tmp_path, monkeypatch):
     results = prepare_results(tmp_path, monkeypatch)
     write_header(results / "b.csv")
     write_header(results / "a.csv")
-    write_header(results / "nested" / "ignored.csv")
+    write_header(results / "nested" / "c.csv")
 
     assert run_simulation.discover_result_csvs() == [
         results / "a.csv",
         results / "b.csv",
+        results / "nested" / "c.csv",
     ]
 
 
@@ -160,8 +161,14 @@ def test_discover_result_csvs_skips_derived_analysis_tables(tmp_path, monkeypatc
     write_header(results / "full_kl_k4_seed0.csv")
     write_header(results / "full_kl_k4_seed0_bootstrap.csv")
     write_header(results / "full_kl_k4_seed0_diagnostics.csv")
+    write_header(results / "nested" / "full_kl_k4_seed1.csv")
+    write_header(results / "nested" / "full_kl_k4_seed1_bootstrap.csv")
+    write_header(results / "nested" / "full_kl_k4_seed1_diagnostics.csv")
 
-    assert run_simulation.discover_result_csvs() == [results / "full_kl_k4_seed0.csv"]
+    assert run_simulation.discover_result_csvs() == [
+        results / "full_kl_k4_seed0.csv",
+        results / "nested" / "full_kl_k4_seed1.csv",
+    ]
 
 
 def test_companion_findings_only_for_unpaired_csv(tmp_path, monkeypatch):
@@ -368,6 +375,6 @@ def test_readme_documents_validation_command():
         "uv run pytest",
         "uv run python -m experiments.run_simulation --quick",
         "uv run python -m experiments.run_simulation --estimator kl --k_nn 4 --seed 0",
-        'uv run python -m src.plots --pattern "results/full_kl_k4_seed0.csv"',
+        'uv run python -m src.plots --pattern "results/full_kl_k4/seed0/full_kl_k4_seed0.csv"',
     ):
         assert command in readme

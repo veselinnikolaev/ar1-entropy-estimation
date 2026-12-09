@@ -149,7 +149,7 @@ def main() -> int:
     parser.add_argument(
         "--trajectories",
         type=Path,
-        default=Path("results/full_kl_k4_seed0_trajectories.npz"),
+        default=Path("results/full_kl_k4/seed0/full_kl_k4_seed0_trajectories.npz"),
     )
     parser.add_argument("--bootstrap-out", type=Path)
     parser.add_argument("--diagnostics-out", type=Path)
