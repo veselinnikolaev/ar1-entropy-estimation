@@ -1,0 +1,22 @@
+{
+  "n": 1000,
+  "replications": 500,
+  "k_nn": 4,
+  "neighbours_used": 4,
+  "seed": 0,
+  "bootstrap_seed_components": [
+    0,
+    20261211
+  ],
+  "average": 1.417328629943088,
+  "theory": 1.4189385332046727,
+  "bias": -0.001609903261584611,
+  "bias_ci_low": -0.0042263342818944505,
+  "bias_ci_high": 0.001158000306888285,
+  "average_ci_low": 1.4147121989227782,
+  "average_ci_high": 1.420096533511561,
+  "std": 0.031405277491472136,
+  "rmse": 0.03141513424958413,
+  "bootstrap_resamples": 2000,
+  "confidence_level": 0.95
+}

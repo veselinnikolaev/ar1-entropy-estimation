@@ -2,8 +2,28 @@ import numpy as np
 import pytest
 from scipy.special import digamma
 
-from src.estimator import KozachenkoLeonenkoEstimator, kozachenko_leonenko
+from src.estimator import (
+    LOG_UNIT_BALL_VOLUME_D1,
+    KozachenkoLeonenkoEstimator,
+    kozachenko_leonenko,
+)
 from src.theory import theoretical_marginal_entropy
+
+
+def test_eq34_known_value_term_by_term():
+    """Check notes Eq. (34) term by term on a hand-solvable k_nn=4 sample."""
+    y = np.array([0.0, 0.4, 1.0, 1.9, 3.0, 4.5, 6.1, 8.0])
+    # Absolute distances to the 4th nearest neighbour, excluding self.
+    rho = np.array([3.0, 2.6, 2.0, 1.9, 2.6, 3.5, 4.2, 6.1])
+    expected = digamma(8) - digamma(4) + np.log(2.0) + np.mean(np.log(rho))
+    estimated = kozachenko_leonenko(y, k_nn=4)
+    assert np.isclose(estimated, expected, atol=1e-12)
+    # Every term is the one written in Eq. (34).
+    assert np.isclose(LOG_UNIT_BALL_VOLUME_D1, np.log(2.0))
+    assert np.isclose(
+        estimated - LOG_UNIT_BALL_VOLUME_D1,
+        digamma(8) - digamma(4) + np.mean(np.log(rho)),
+    )
 
 
 def test_hand_example_k1():

@@ -81,6 +81,56 @@ def plot_design(df, design, estimator, outdir, bootstrap=None):
     print("saved", out)
 
 
+def plot_iid_comparison(df, outdir):
+    """Plot AR(1) and matched-IID summaries side by side per interval.
+
+    One panel per design and metric, with the thinning interval ``k`` on the
+    horizontal axis. Coloured lines are AR(1) cells for each ``phi``; the heavy
+    black dashed line is the matched IID control (same retained size and same
+    marginal variance), so the reader can compare the two directly at every
+    interval.
+    """
+    designs = [d for d in ("fixed_n", "fixed_L") if d in set(df.design)]
+    if not designs:
+        raise SystemExit("no supported design in input")
+    fig, axes = plt.subplots(
+        len(designs), len(METRICS), figsize=(15, 4 * len(designs)), squeeze=False
+    )
+    for row, design in enumerate(designs):
+        d = df[df.design == design]
+        for col, (metric, label) in enumerate(METRICS):
+            ax = axes[row, col]
+            for phi, g in d[d.kind == "ar1"].groupby("phi"):
+                g = g.sort_values("k")
+                ax.plot(g.k, g[metric], marker="o", label=f"AR(1) phi={phi}")
+            iid = d[d.kind == "iid"].groupby("k")[metric].mean().sort_index()
+            ax.plot(
+                iid.index,
+                iid.values,
+                color="black",
+                linestyle="--",
+                linewidth=2.4,
+                marker="s",
+                label="IID control",
+            )
+            ax.set_xscale("log")
+            ax.set_xlabel("thinning step k")
+            ax.set_ylabel(label)
+            ax.set_title(f"{design} | {metric}")
+            ax.grid(alpha=0.3)
+            if metric == "bias":
+                ax.axhline(0, color="gray", lw=0.8)
+            else:
+                ax.set_yscale("log")
+    axes[0, 0].legend(fontsize="small")
+    fig.suptitle("AR(1) versus matched IID control by thinning interval")
+    fig.tight_layout()
+    out = Path(outdir) / "iid_comparison.png"
+    fig.savefig(out, dpi=150)
+    plt.close(fig)
+    print("saved", out)
+
+
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--pattern", default="results/full_*/*/*.csv")
@@ -110,6 +160,8 @@ def main():
     for est in df.estimator.unique():
         for design in df.design.unique():
             plot_design(df, design, est, a.outdir, bootstrap)
+    if len(files) == 1:
+        plot_iid_comparison(df, a.outdir)
 
 
 if __name__ == "__main__":

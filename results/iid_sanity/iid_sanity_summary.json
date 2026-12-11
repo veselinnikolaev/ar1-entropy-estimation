@@ -1,0 +1,83 @@
+{
+  "n": 1000,
+  "replications": 500,
+  "k_nn": 4,
+  "neighbours_used": 4,
+  "seeds": [
+    0,
+    1,
+    2
+  ],
+  "theory": 1.4189385332046727,
+  "average_mean_over_seeds": 1.4161900799188463,
+  "bias_mean_over_seeds": -0.00274845328582618,
+  "bootstrap_resamples": 2000,
+  "per_seed": [
+    {
+      "n": 1000,
+      "replications": 500,
+      "k_nn": 4,
+      "neighbours_used": 4,
+      "seed": 0,
+      "bootstrap_seed_components": [
+        0,
+        20261211
+      ],
+      "average": 1.417328629943088,
+      "theory": 1.4189385332046727,
+      "bias": -0.001609903261584611,
+      "bias_ci_low": -0.0042263342818944505,
+      "bias_ci_high": 0.001158000306888285,
+      "average_ci_low": 1.4147121989227782,
+      "average_ci_high": 1.420096533511561,
+      "std": 0.031405277491472136,
+      "rmse": 0.03141513424958413,
+      "bootstrap_resamples": 2000,
+      "confidence_level": 0.95
+    },
+    {
+      "n": 1000,
+      "replications": 500,
+      "k_nn": 4,
+      "neighbours_used": 4,
+      "seed": 1,
+      "bootstrap_seed_components": [
+        1,
+        20261211
+      ],
+      "average": 1.4151981551682316,
+      "theory": 1.4189385332046727,
+      "bias": -0.0037403780364411165,
+      "bias_ci_low": -0.0064408883209559065,
+      "bias_ci_high": -0.0010256219164503921,
+      "average_ci_low": 1.4124976448837168,
+      "average_ci_high": 1.4179129112882223,
+      "std": 0.031314252184262835,
+      "rmse": 0.0315057399998061,
+      "bootstrap_resamples": 2000,
+      "confidence_level": 0.95
+    },
+    {
+      "n": 1000,
+      "replications": 500,
+      "k_nn": 4,
+      "neighbours_used": 4,
+      "seed": 2,
+      "bootstrap_seed_components": [
+        2,
+        20261211
+      ],
+      "average": 1.4160434546452199,
+      "theory": 1.4189385332046727,
+      "bias": -0.0028950785594528128,
+      "bias_ci_low": -0.005432725956535656,
+      "bias_ci_high": -0.00025887106963007334,
+      "average_ci_low": 1.413505807248137,
+      "average_ci_high": 1.4186796621350426,
+      "std": 0.029983070534197517,
+      "rmse": 0.03009265740154481,
+      "bootstrap_resamples": 2000,
+      "confidence_level": 0.95
+    }
+  ]
+}

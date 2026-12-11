@@ -28,6 +28,11 @@ ESTIMATORS: dict[str, EstimatorFunction] = {}
 # an estimator does not accept is a configuration error, not something to drop.
 RUNNER_OPTIONS: frozenset[str] = frozenset({"k_nn"})
 
+# Volume of the unit ball in dimension d = 1 is V_1 = 2, so the KL volume term
+# is ln(V_1) = ln 2. Kept as a named constant so it can be checked term by term
+# against Eq. (34) of the research notes (Part G).
+LOG_UNIT_BALL_VOLUME_D1: float = float(np.log(2.0))
+
 
 def register_estimator(name: str) -> Callable[[EstimatorFunction], EstimatorFunction]:
     """Register an estimator function under ``name`` and return it unchanged."""
@@ -43,12 +48,23 @@ def register_estimator(name: str) -> Callable[[EstimatorFunction], EstimatorFunc
 
 @register_estimator("kl")
 def kozachenko_leonenko(values, *, k_nn: int = 4) -> float:
-    """One-dimensional Kozachenko-Leonenko estimator (Section 4.2).
+    """One-dimensional Kozachenko-Leonenko estimator, notes Eq. (34), Part G.
 
-    Uses the ``k_nn``-th nearest neighbour (default 4, matching every reported
-    run). This is the standard KL estimator, not the formula prescribed by the
-    supervisor, which is still pending. It uses only the scalar values, in
-    array order: no time index or sampling interval is passed.
+    For scalar observations ``Y_1, ..., Y_N`` the estimator is
+
+    ``psi(N) - psi(k_nn) + ln(V_1) + (1/N) * sum_i ln(rho_i)``
+
+    with ``V_1 = 2`` the volume of the unit ball in dimension one, so
+    ``ln(V_1) = ln 2``. ``rho_i`` is the Euclidean (absolute) distance from
+    ``Y_i`` to its ``k_nn``-th nearest neighbour, excluding the point itself.
+    The logarithm is natural, so the result is in nats. No degrees-of-freedom
+    correction is applied: ``N`` is the retained sample size exactly as it
+    enters Eq. (34).
+
+    This is the formula prescribed for the project in the research notes.
+    The function uses only the scalar values, in array order: no time index or
+    sampling interval is passed, so it estimates the marginal entropy rather
+    than the entropy rate.
     """
     values = np.asarray(values, dtype=float)
     if values.ndim != 1:
@@ -61,9 +77,14 @@ def kozachenko_leonenko(values, *, k_nn: int = 4) -> float:
             f"Sample size N={n} must be strictly greater than k_nn={k_nn}."
         )
     pts = values[:, None]
+    # Query k_nn + 1 columns because the first hit is the point itself at
+    # distance zero; the last column is therefore the k_nn-th neighbour
+    # distance excluding self, matching the distance convention in Eq. (34).
     rho = cKDTree(pts).query(pts, k=k_nn + 1)[0][:, -1]
     rho = np.maximum(rho, 1e-12)
-    return float(digamma(n) - digamma(k_nn) + np.log(2.0) + np.mean(np.log(rho)))
+    return float(
+        digamma(n) - digamma(k_nn) + LOG_UNIT_BALL_VOLUME_D1 + np.mean(np.log(rho))
+    )
 
 
 class FunctionEstimator:

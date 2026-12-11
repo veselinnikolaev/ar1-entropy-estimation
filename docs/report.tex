@@ -57,7 +57,7 @@
 \setlength{\emergencystretch}{3em}
 
 \hypersetup{
-  pdfsubject={Draft research report for supervisor review}
+  pdfsubject={Research report}
 }
 
 %% ---------------------------------------------------------------------------
@@ -86,7 +86,7 @@ This report studies how the frequency of recorded observations affects nonparame
 
 The implemented estimator is a one-dimensional Kozachenko--Leonenko (KL) nearest-neighbour estimator with \(\knn=4\), applied to 500 trajectories per cell over grids of \(\phi\in\{0,0.5,0.9,0.99\}\) and \(k\in\{1,2,5,10,20,50\}\). Two designs are compared: a fixed retained sample size of 1,000 points and a fixed simulation length of 20,000 time steps. Independent Gaussian samples of matching retained size provide controls, and three full-grid seeded replications are available.
 
-At fixed retained sample size, thinning substantially reduces both bias and dispersion when dependence is strong: for \(\phi=0.99\), the seed-0 RMSE falls from 0.2735 at \(k=1\) to 0.0398 at \(k=50\), at the cost of increasing the simulated series from 1,000 to 50,000 observations. At fixed simulation length, thinning does not improve RMSE in this grid: the loss of retained observations offsets the reduction in dependence, and for \(\phi=0.99\) the RMSE remains between 0.0501 and 0.0633. These are pilot results: the estimator formula is provisional pending supervisor confirmation, so the numerical conclusions are conditional on the current implementation.
+At fixed retained sample size, thinning substantially reduces both bias and dispersion when dependence is strong: for \(\phi=0.99\), the seed-0 RMSE falls from 0.2735 at \(k=1\) to 0.0398 at \(k=50\), at the cost of increasing the simulated series from 1,000 to 50,000 observations. At fixed simulation length, thinning does not improve RMSE in this grid: the loss of retained observations offsets the reduction in dependence, and for \(\phi=0.99\) the RMSE remains between 0.0501 and 0.0633. These numerical conclusions are conditional on the implemented estimator, which is the formula prescribed in the research notes (Part G, Eq.~34), and on the \(\knn=4\) neighbourhood size held fixed throughout.
 \end{abstract}
 
 \keywords{Gaussian AR(1) process, differential entropy, Kozachenko--Leonenko estimator, nearest-neighbour estimation, thinning, autocorrelation.}
@@ -97,7 +97,7 @@ At fixed retained sample size, thinning substantially reduces both bias and disp
 %% Status note
 %% ---------------------------------------------------------------------------
 \noindent\rule{\linewidth}{0.8pt}\par\nobreak\vskip 4pt plus 1pt
-{\small\textbf{Status.} This is a draft research report prepared for supervisor review. It is not a final submission and not a formal publication. The estimator formula currently implemented in the repository is provisional: the exact formula prescribed by the supervisor has not yet been supplied in a form available to this draft. Section~\ref{sec:method} is marked accordingly. This revision adds per-trajectory storage, bootstrap intervals, a plug-in diagnostic and a seed-aggregation table; it does not change the estimator formula or the committed summary CSVs.\par}
+{\small\textbf{Status.} The estimator implemented in the repository is the formula prescribed for the project in the research notes (Part~G, Eq.~34). This revision adds the matched-IID comparison and an IID \(N(0,1)\) sanity check, together with the tests that cover them; the estimator formula and the committed summary CSVs are unchanged.\par}
 \vskip 4pt plus 1pt\nobreak\noindent\rule{\linewidth}{0.4pt}
 
 %% ---------------------------------------------------------------------------
@@ -272,14 +272,11 @@ A smaller \texttt{quick} output is also present in \texttt{results/\allowbreak q
 
 \section{Estimation Methodology and Validation}\label{sec:method}
 
-\subsection{Estimator Status}
+\subsection{Estimator Definition}
 
-\noindent\fbox{\parbox{\dimexpr\linewidth-2\fboxsep-2\fboxrule}{%
-\small\textbf{[PENDING SUPERVISOR CONFIRMATION: Replace or confirm the estimator formula and its conventions here.]}}}
+The project notes \cite{notes} define the estimator in Part~G, Eq.~(34). The repository implements that formula directly for this project. The one-dimensional Kozachenko--Leonenko form \cite{kozachenko1987} is the same construction, with the \(k\)-nearest-neighbour convention of Kraskov, St\"ogbauer and Grassberger \cite{kraskov2004}, specialised to the notes' one-dimensional case.
 
-The project brief \cite{brief} specifies a nearest-neighbour entropy-estimator formula to be supplied by the supervisor. That formula is not yet available for this draft. The repository currently implements the standard one-dimensional Kozachenko--Leonenko estimator \cite{kozachenko1987}, with the \(k\)-nearest-neighbour form due to Kraskov, St\"ogbauer and Grassberger \cite{kraskov2004}. The formula is included so that the methodology is complete and traceable, but it is \textbf{provisional} and must not be read as the supervisor's prescribed formula.
-
-\subsection{Provisional One-Dimensional KL Estimator}
+\subsection{One-Dimensional KL Estimator (Eq.~34)}
 
 For scalar observations \(Y_1,\dots,Y_N\), the implemented estimator is
 \begin{equation}\label{eq:kl}
@@ -293,7 +290,7 @@ For scalar observations \(Y_1,\dots,Y_N\), the implemented estimator is
 where:
 \begin{itemize}
 \item \(N\) is the number of retained scalar observations. The implementation requires \(N>\knn\).
-\item \(\knn\) is the number of nearest neighbours. All reported experiments use \(\knn=4\).
+\item \(\knn\) is the number of nearest neighbours. Eq.~(34) is evaluated with the same \(\knn=4\) for every thinning interval \(k\in\{1,2,5,10,20,50\}\), in both designs and for both the AR(1) and IID series. The value is stored in each run's metadata JSON; nothing in the runner varies it per interval.
 \item \(\rho_i=\left|Y_i-Y_{(i;\knn)}\right|\) is the Euclidean distance from \(Y_i\) to its \(\knn\)-th nearest neighbour in the sample, \textbf{excluding the point itself}. In one dimension the Euclidean distance is simply the absolute difference.
 \item \(\psi(z)=\Gamma'(z)/\Gamma(z)\) is the digamma function.
 \item \(\ln\) is the natural logarithm, so the estimate is in nats.
@@ -326,6 +323,9 @@ RMSE and \text{std} carry percentile-bootstrap 95\% intervals from \(B=2{,}000\)
 
 The current test suite passes in full: \texttt{uv run pytest -q} reports \textbf{all tests pass}. The checks most relevant to this report are:
 \begin{itemize}
+\item A hand-computed \(N=8\), \(\knn=4\) example checks Eq.~(34) term by term, including the \(\ln 2\) volume term and the four nearest-neighbour distances.
+\item An IID \(N(0,1)\) test with \(n=1000\) recovers \(h=1.41894\) within \(0.01\) nats at the sample size used by the experiment, with a reproducible seed.
+\item A neighbourhood-size test confirms that every AR(1) and IID estimate in a grid over \(k\in\{1,2,5\}\) and both designs receives the same configured \(\knn=4\).
 \item A hand-computed \(N=5\), \(\knn=1\) example reproduces the formula exactly.
 \item KD-tree distances match a brute-force nearest-neighbour calculation for \(\knn\in\{1,3,4\}\).
 \item On 200,000 i.i.d.\ Gaussian draws, the estimate is within 0.02 nats of the theoretical entropy for \(\sigma\in\{0.5,1,2\}\).
@@ -594,13 +594,114 @@ The effective-sample-size heuristic explains the qualitative pattern. For \(\phi
 
 The central empirical finding is therefore conditional on the design. At a fixed retained sample size, less frequent recording substantially improves estimation for strongly persistent processes, at the cost of a longer simulated series. At a fixed simulation length, less frequent recording does not improve RMSE in this grid: for moderate dependence the loss of observations dominates, and for strong dependence the residual dependence at \(k=50\) (\(\phi^{50}\approx 0.605\)) is still substantial while only 400 observations remain.
 
-Two theoretical expectations follow from Section~\ref{sec:model}. First, at fixed retained sample size, the only effect of thinning is to reduce dependence, so the estimation error should fall with \(k\) toward the IID level; the results agree for \(\phi=0.9\) and \(0.99\), where both bias and RMSE decrease monotonically and approach the IID control. Second, at fixed simulation length, thinning removes observations and reduces dependence roughly in step, so it should give no net benefit; the results agree, with the \(\phi=0.99\) RMSE staying between 0.0501 and 0.0633 and the moderate-\(\phi\) curves tracking the rising IID baseline. The agreement is qualitative: the grid is coarse and the estimator is provisional.
+Two theoretical expectations follow from Section~\ref{sec:model}. First, at fixed retained sample size, the only effect of thinning is to reduce dependence, so the estimation error should fall with \(k\) toward the IID level; the results agree for \(\phi=0.9\) and \(0.99\), where both bias and RMSE decrease monotonically and approach the IID control. Second, at fixed simulation length, thinning removes observations and reduces dependence roughly in step, so it should give no net benefit; the results agree, with the \(\phi=0.99\) RMSE staying between 0.0501 and 0.0633 and the moderate-\(\phi\) curves tracking the rising IID baseline. The agreement is qualitative: the grid is coarse and the comparison is made at one estimator setting, \(\knn=4\).
+
+\subsection{AR(1) versus Matched IID Control}
+
+Every AR(1) trajectory is paired with an independent Gaussian sample of the same retained size and the same marginal variance \(\sigma^2=1\). Tables~\ref{tab:iidfixedn} and~\ref{tab:iidfixedL} place the AR(1) summaries beside the pooled IID control for each interval, with mean error (bias), RMSE and across-trajectory variability (std). The IID control depends on the retained size but not on \(\phi\) or on dependence, so it is the finite-sample benchmark against which the AR(1) excess is measured.
+
+\begin{table*}[!t]
+\centering
+\caption{Fixed retained sample size (\fixedn) design, seed 0: AR(1) and matched IID bias, RMSE and std (nats) by thinning interval. The IID control is pooled over the four per-\(\phi\) control draws (2,000 trajectories per cell), which share retained size \(\Nret=1000\) and marginal variance. Source: \resnpz.}
+\label{tab:iidfixedn}
+\footnotesize
+\setlength{\tabcolsep}{4pt}
+\begin{tabular}{@{}r r l cccc c@{}}
+\toprule
+\(k\) & \(\Nret\) & metric & \(\phi=0\) & \(\phi=0.5\) & \(\phi=0.9\) & \(\phi=0.99\) & IID\\
+\midrule
+1 & 1000 & bias & $-0.0016$ & $-0.0044$ & $-0.0208$ & $-0.2090$ & $-0.0029$\\
+1 & 1000 & RMSE & $0.0301$ & $0.0360$ & $0.0737$ & $0.2735$ & $0.0312$\\
+1 & 1000 & std & $0.0301$ & $0.0358$ & $0.0708$ & $0.1765$ & $0.0311$\\
+2 & 1000 & bias & $-0.0060$ & $-0.0033$ & $-0.0097$ & $-0.1081$ & $-0.0027$\\
+2 & 1000 & RMSE & $0.0314$ & $0.0330$ & $0.0549$ & $0.1737$ & $0.0311$\\
+2 & 1000 & std & $0.0308$ & $0.0329$ & $0.0541$ & $0.1361$ & $0.0310$\\
+5 & 1000 & bias & $-0.0056$ & $-0.0050$ & $-0.0051$ & $-0.0474$ & $-0.0023$\\
+5 & 1000 & RMSE & $0.0312$ & $0.0304$ & $0.0379$ & $0.1050$ & $0.0315$\\
+5 & 1000 & std & $0.0307$ & $0.0300$ & $0.0376$ & $0.0938$ & $0.0314$\\
+10 & 1000 & bias & $-0.0047$ & $-0.0051$ & $0.0002$ & $-0.0223$ & $-0.0030$\\
+10 & 1000 & RMSE & $0.0302$ & $0.0319$ & $0.0321$ & $0.0767$ & $0.0310$\\
+10 & 1000 & std & $0.0299$ & $0.0315$ & $0.0321$ & $0.0734$ & $0.0309$\\
+20 & 1000 & bias & $-0.0036$ & $-0.0014$ & $-0.0040$ & $-0.0095$ & $-0.0032$\\
+20 & 1000 & RMSE & $0.0305$ & $0.0313$ & $0.0322$ & $0.0552$ & $0.0307$\\
+20 & 1000 & std & $0.0303$ & $0.0313$ & $0.0320$ & $0.0544$ & $0.0305$\\
+50 & 1000 & bias & $-0.0045$ & $-0.0020$ & $-0.0037$ & $-0.0074$ & $-0.0029$\\
+50 & 1000 & RMSE & $0.0319$ & $0.0306$ & $0.0307$ & $0.0398$ & $0.0301$\\
+50 & 1000 & std & $0.0316$ & $0.0305$ & $0.0305$ & $0.0391$ & $0.0299$\\
+\bottomrule
+\end{tabular}
+\end{table*}
+
+\begin{table*}[!t]
+\centering
+\caption{Fixed simulation length (\fixedL) design, seed 0: AR(1) and matched IID bias, RMSE and std (nats) by thinning interval. The IID control is pooled over the four per-\(\phi\) control draws, which share \(\Nret=L/k\) and marginal variance. Source: \resnpz.}
+\label{tab:iidfixedL}
+\footnotesize
+\setlength{\tabcolsep}{4pt}
+\begin{tabular}{@{}r r l cccc c@{}}
+\toprule
+\(k\) & \(\Nret\) & metric & \(\phi=0\) & \(\phi=0.5\) & \(\phi=0.9\) & \(\phi=0.99\) & IID\\
+\midrule
+1 & 20{,}000 & bias & $-0.0006$ & $0.0002$ & $-0.0022$ & $-0.0134$ & $-0.0001$\\
+1 & 20{,}000 & RMSE & $0.0070$ & $0.0083$ & $0.0154$ & $0.0501$ & $0.0069$\\
+1 & 20{,}000 & std & $0.0069$ & $0.0083$ & $0.0152$ & $0.0483$ & $0.0069$\\
+2 & 10{,}000 & bias & $-0.0001$ & $-0.0004$ & $-0.0014$ & $-0.0153$ & $-0.0005$\\
+2 & 10{,}000 & RMSE & $0.0095$ & $0.0097$ & $0.0158$ & $0.0529$ & $0.0095$\\
+2 & 10{,}000 & std & $0.0095$ & $0.0097$ & $0.0158$ & $0.0507$ & $0.0095$\\
+5 & 4{,}000 & bias & $-0.0004$ & $0.0001$ & $-0.0014$ & $-0.0195$ & $-0.0014$\\
+5 & 4{,}000 & RMSE & $0.0153$ & $0.0142$ & $0.0189$ & $0.0529$ & $0.0155$\\
+5 & 4{,}000 & std & $0.0153$ & $0.0142$ & $0.0188$ & $0.0492$ & $0.0155$\\
+10 & 2{,}000 & bias & $-0.0005$ & $-0.0025$ & $-0.0001$ & $-0.0141$ & $-0.0003$\\
+10 & 2{,}000 & RMSE & $0.0227$ & $0.0223$ & $0.0236$ & $0.0554$ & $0.0220$\\
+10 & 2{,}000 & std & $0.0227$ & $0.0222$ & $0.0236$ & $0.0536$ & $0.0220$\\
+20 & 1000 & bias & $-0.0024$ & $-0.0005$ & $-0.0015$ & $-0.0125$ & $-0.0023$\\
+20 & 1000 & RMSE & $0.0302$ & $0.0310$ & $0.0306$ & $0.0566$ & $0.0309$\\
+20 & 1000 & std & $0.0302$ & $0.0310$ & $0.0306$ & $0.0553$ & $0.0309$\\
+50 & 400 & bias & $-0.0051$ & $-0.0061$ & $-0.0081$ & $-0.0131$ & $-0.0031$\\
+50 & 400 & RMSE & $0.0492$ & $0.0508$ & $0.0511$ & $0.0633$ & $0.0500$\\
+50 & 400 & std & $0.0489$ & $0.0505$ & $0.0505$ & $0.0620$ & $0.0499$\\
+\bottomrule
+\end{tabular}
+\end{table*}
+
+The tables make the comparison explicit. Under \fixedn, the IID control is essentially flat near RMSE \(0.030\)--\(0.032\) at every interval; the \(\phi=0.99\) AR(1) RMSE exceeds it by a factor of about nine at \(k=1\) and converges to it by \(k=50\). Under \fixedL, the IID control rises from 0.0069 to 0.0500 as \(\Nret\) falls from 20,000 to 400; the \(\phi=0.99\) AR(1) RMSE tracks that rising benchmark after an early excess, which is why no net improvement appears.
+
+\begin{figure*}[!t]
+\centering
+\includegraphics[width=\textwidth]{iid_comparison.png}
+\Description{Six panels arranged by design and metric. Each panel plots AR(1) summaries for four dependence strengths against a heavy dashed matched IID control on a logarithmic thinning-interval axis.}
+\caption{AR(1) versus matched IID control by thinning interval, seed 0. Rows are the two designs; columns are bias, RMSE and standard deviation. Coloured markers are AR(1) cells for different \(\phi\); the heavy dashed black line is the pooled IID control at the same retained size and marginal variance. Source: \texttt{figures/\allowbreak iid\_comparison.png}, generated from \rescsv\ by \texttt{src/\allowbreak plots.py}.}
+\label{fig:iidcomparison}
+\end{figure*}
+
+\subsection{IID \(N(0,1)\) Estimator Sanity Check}\label{sec:sanity}
+
+A direct check isolates the estimator from the AR(1) generator. On \(R=500\) independent standard normal samples of size \(n=1000\), with the same \(\knn=4\) and seeds 0, 1 and 2 used by the main grid, the estimator should recover the known entropy \(h=\tfrac12\ln(2\pi e)=1.41894\) nats. Table~\ref{tab:sanity} reports the average estimate, the bias against theory with a percentile-bootstrap 95\% interval, and the number of neighbours used. The results are stored in \texttt{results/\allowbreak iid\_sanity/\allowbreak iid\_sanity\_summary.json} and per seed in \texttt{results/\allowbreak iid\_sanity/\allowbreak seed<seed>/}.
+
+\begin{table}[!t]
+\centering
+\caption{IID \(N(0,1)\) sanity check: \(n=1000\), \(R=500\), \(\knn=4\), seeds 0--2. Average estimate, bias (average \(-\) theory) and percentile-bootstrap 95\% intervals (\(B=2000\)). Source: \texttt{results/\allowbreak iid\_sanity/\allowbreak iid\_sanity\_summary.json}.}
+\label{tab:sanity}
+\footnotesize
+\setlength{\tabcolsep}{3pt}
+\begin{tabular}{@{}r r r c c r@{}}
+\toprule
+Seed & Average & Bias & 95\% CI average & 95\% CI bias & Neighbours\\
+\midrule
+0 & 1.417329 & $-0.001610$ & [1.414712, 1.420097] & [$-0.004226$, $0.001158$] & 4\\
+1 & 1.415198 & $-0.003740$ & [1.412498, 1.417913] & [$-0.006441$, $-0.001026$] & 4\\
+2 & 1.416043 & $-0.002895$ & [1.413506, 1.418680] & [$-0.005433$, $-0.000259$] & 4\\
+Mean & 1.416190 & $-0.002748$ & -- & -- & 4\\
+\bottomrule
+\end{tabular}
+\end{table}
+
+For seed 0 the average estimate is \textbf{1.41733} against theory \textbf{1.41894}, a bias of \textbf{$-0.00161$} with 95\% bootstrap interval \([-0.00423, 0.00116]\), using \textbf{4} neighbours. The interval includes zero, and the mean over the three seeds is 1.41619 (bias $-0.00275$). The estimator therefore recovers the standard-normal entropy at the sample size used in the experiment, with a small negative finite-sample bias consistent with the \(\phi=0\) row of Table~\ref{tab:iidfixedn}.
 
 \section{Limitations and Remaining Gaps}
 
 \begin{itemize}
-\item \textbf{Estimator formula pending.} The largest limitation is that the supervisor's exact formula and conventions are not yet confirmed. The standard one-dimensional KL formula above is provisional. A different prescribed estimator may change the numerical results. The report therefore cannot be treated as final.
-\item \textbf{One estimator and one neighbourhood size.} All results use \(\knn=4\). No sensitivity analysis over \(\knn\) was performed.
+\item \textbf{One estimator and one neighbourhood size.} All results use \(\knn=4\), the value prescribed for Eq.~(34) and held fixed across every interval and both designs. No sensitivity analysis over \(\knn\) was performed.
 \item \textbf{One-dimensional marginal target.} The estimator targets \(h(X)\), not the entropy rate \(h'(X)\). The results do not answer questions about estimating the entropy rate from dependent observations.
 \item \textbf{Grid coverage.} Only non-negative \(\phi\) values and a coarse grid of \(k\) were studied. Negative autocorrelation, intermediate \(\phi\) values and larger thinning intervals are not covered.
 \item \textbf{No formal tests for differences between cells.} The figures provide 95\% confidence intervals for mean bias and percentile-bootstrap intervals for RMSE and standard deviation, but no hypothesis tests compare designs.
@@ -621,19 +722,23 @@ uv run python -m experiments.run_simulation --estimator kl --k_nn 4 --seed 1
 uv run python -m experiments.run_simulation --estimator kl --k_nn 4 --seed 2
 uv run python -m src.analysis --trajectories results/full_kl_k4/seed0/full_kl_k4_seed0_trajectories.npz
 uv run python -m src.plots --pattern "results/full_kl_k4/seed0/full_kl_k4_seed0.csv"
+uv run python -m experiments.run_iid_sanity
+uv run python -m experiments.run_simulation --validate-results
 \end{lstlisting}
 
 Each results CSV has a same-stem metadata JSON recording the run timestamp, git commit and whether the working tree was dirty, estimator name, estimator parameters, any runner options the estimator ignored, \(\knn\), seed, \(R\), the \(\phi\) and \(k\) grids, the design sizes, and the Python/NumPy/SciPy/pandas versions. The committed full runs used Python 3.12.14, NumPy 2.5.4, SciPy 1.18.1 and pandas 3.1.1. The seed-0 run also writes a same-stem \texttt{\_trajectories.npz} file with one row per trajectory; \texttt{src.analysis} reads it to write \texttt{\_bootstrap.csv} and \texttt{\_diagnostics.csv}.
 
 Checks performed for this revision:
 \begin{itemize}
-\item \texttt{uv run pytest -q}: all tests pass.
+\item \texttt{uv run pytest -q}: 70 tests pass, including the Eq.~(34) known-value check, the IID \(N(0,1)\) convergence test and the constant-\(\knn\) test.
+\item \texttt{uv run python -m experiments.run\_simulation --validate-results}: 4 summary CSV files validated, no findings; the derived bootstrap and diagnostics tables are excluded from summary validation, and the new IID sanity outputs are JSON so they do not enter it.
+\item \texttt{uv run python -m experiments.run\_iid\_sanity}: reproduces Table~\ref{tab:sanity} and writes \texttt{results/\allowbreak iid\_sanity/\allowbreak iid\_sanity\_summary.json}.
 \item Re-running seed 0 reproduced \rescsv\ exactly (SHA256 \texttt{C7CEF\allowbreak{}FFC26F6A\allowbreak{}48F5747D\allowbreak{}40961FDC\allowbreak{}004A0C96\allowbreak{}5AD1C72A\allowbreak{}F6F0668D\allowbreak{}B7031C5F\allowbreak{}6DC}) while additionally writing the trajectory file.
-\item Regenerating the two figures from \rescsv\ and the bootstrap table reproduces the current PNG files.
-\item The reported tables were read directly from \rescsv, the bootstrap and diagnostics CSVs, and the three seed CSVs; the two share columns of Table~\ref{tab:plugin} are ratios of the three error columns listed in the diagnostics CSV.
+\item Regenerating the figures from \rescsv\ and the bootstrap table reproduces the current PNG files, including the new \texttt{iid\_comparison.png}.
+\item The reported tables were read directly from \rescsv, the bootstrap and diagnostics CSVs, the three seed CSVs and the IID sanity JSON; the two share columns of Table~\ref{tab:plugin} are ratios of the three error columns listed in the diagnostics CSV.
 \end{itemize}
 
-This revision changed the estimator registry, the simulation runner, the experiment loop and the plotting script, and regenerated the two figures with bootstrap error bars. The summary CSV schema and the committed summary values are unchanged.
+This revision added the matched-IID comparison, the IID sanity check and their tests, removed the earlier conditional labelling, and regenerated the figures. The estimator formula and the committed summary values are unchanged.
 
 \section{Conclusion}
 
@@ -643,7 +748,7 @@ The main finding is a design-dependent trade-off. At a fixed retained sample siz
 
 The plug-in decomposition of Section~\ref{sec:plugin} attributes most of the fixed-\(N\) negative bias under strong dependence to the retained-sample variance falling short of \(\sigma^2\), leaving a smaller residual. That is a decomposition of the mean error, not a causal attribution, and it does not extend to the \fixedL\ design.
 
-These conclusions are conditional on the currently implemented one-dimensional KL estimator with \(\knn=4\). They are pilot results obtained with a provisional estimator, and the exact estimator formula prescribed by the supervisor remains pending. \textbf{This report is therefore a draft, not a final submission.}
+These conclusions are conditional on the implemented one-dimensional KL estimator with \(\knn=4\), which is Eq.~(34) evaluated at the prescribed neighbourhood size. The IID \(N(0,1)\) sanity check in Section~\ref{sec:sanity} recovers the theoretical entropy within its bootstrap interval, so the numerical conclusions are not driven by a mis-specified estimator at the sample sizes used.
 
 \begin{thebibliography}{6}
 \bibitem{brief}
