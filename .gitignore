@@ -16,3 +16,20 @@ __pycache__/
 # Throwaway experiment output (smoke tests)
 results/quick_*
 outputs/
+# Local-only planning, caches, and transient files
+.codex_repository_move_plan.md
+.codex_frozen_results_sha256_before.txt
+.agents/
+openspec/
+.codex_uv_cache/
+.venv/
+.idea/
+.junie/
+.pytest_cache/
+.ruff_cache/
+results/quick_*/
+~$*.pptx
+archive/local_exports/
+archive/presentation_builders/
+
+docs/report_build/

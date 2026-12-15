@@ -6,21 +6,20 @@ BSP3, University of Luxembourg. Studies how thinning (recording every k-th value
 affects nearest-neighbour entropy estimation for a stationary Gaussian AR(1) process with
 known marginal entropy h(X) = 0.5 ln(2*pi*e*sigma^2).
 
-## Layout
-- `docs/`: project brief, research notes (Parts A-G) and the report (`report.tex`, `report.pdf`)
-- `src/generator.py`: stationary AR(1) simulation and thinning
-- `src/theory.py`: true entropy, integrated autocorrelation time, entropy rate
-- `src/estimator.py`: estimator registry (`ESTIMATORS`) with the one-dimensional Kozachenko-Leonenko estimator (Eq. 34 of the notes)
-- `src/experiment.py`: grid runner (bias, RMSE, std over R trajectories, with iid controls)
-- `src/iid.py`: matched iid comparison tables
-- `src/analysis.py`: bootstrap intervals and plug-in diagnostics from the per-trajectory NPZ
-- `src/plots.py`: figures from the result CSVs
-- `experiments/run_simulation.py`: command-line entry point for the grid
-- `experiments/run_iid_sanity.py`: iid N(0,1) sanity check of the estimator
-- `tests/`: estimator, generator, and experiment tests
-- `results/<run>/<seed>/`: summary CSV, metadata JSON, per-trajectory NPZ, and derived bootstrap and diagnostics tables
-- `results/iid_sanity/`: output of the iid sanity check
-- `figures/`: generated plots
+## Repository layout
+
+```text
+src/                 simulation, estimator, analysis, theory, and plotting code
+tests/               pytest suite
+experiments/          simulation and IID sanity entry points
+results/              frozen outputs grouped by run and seed
+figures/              report figures; presentation-only figures are in presentation/
+docs/                 report, references, and editable decks in presentation/
+```
+
+The v3 presentation and rendered previews are under `docs/presentation/`. Local
+planning, agent configuration, caches, virtual environments, and quick smoke outputs
+are ignored by Git.
 
 ## Setup
 ```bash
@@ -47,6 +46,7 @@ uv run python -m src.analysis --trajectories results/full_kl_k4/seed0/full_kl_k4
 uv run python -m src.plots --pattern "results/full_kl_k4/seed0/full_kl_k4_seed0.csv"
 uv run python -m experiments.run_iid_sanity
 uv run python -m experiments.run_simulation --validate-results
+uv run python figures/scripts/generate_presentation_figures.py
 ```
 
 A quick smoke run (small R, two values each of phi and k) is available with
